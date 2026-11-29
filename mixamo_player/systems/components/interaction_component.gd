@@ -10,7 +10,7 @@ var current_target: Node = null
 
 func _ready() -> void:
 	interaction_ray.add_exception(player)
-	interaction_ray.collision_mask = 1
+	interaction_ray.collision_mask = 5
 	interaction_ui.hide()
 
 func update_interaction() -> void:
