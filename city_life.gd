@@ -2,6 +2,7 @@ extends Node3D
 ## Adds safe perimeter walls and a small living plaza around the imported city.
 const NPC_SCENE: PackedScene = preload("res://mixamo_player/assets/YBot.scn")
 const NPC_SCRIPT: Script = preload("res://city_npc.gd")
+const INTERACTABLE_SCRIPT: Script = preload("res://city_interactable.gd")
 
 @export var wall_height: float = 5.0
 @export var add_market: bool = true
@@ -86,8 +87,19 @@ func _add_market(bounds: AABB, ground_y: float) -> void:
 func _add_stall(at: Vector3) -> void:
 	var stall := Node3D.new()
 	stall.name = "MarketStall"
+	stall.set_script(INTERACTABLE_SCRIPT)
+	stall.interaction_kind = "stall"
 	stall.position = at
 	add_child(stall)
+	var stall_body := StaticBody3D.new()
+	stall_body.name = "InteractionCollision"
+	var stall_shape := CollisionShape3D.new()
+	var stall_box := BoxShape3D.new()
+	stall_box.size = Vector3(3.5, 2.5, 2.3)
+	stall_shape.shape = stall_box
+	stall_shape.position.y = 1.15
+	stall_body.add_child(stall_shape)
+	stall.add_child(stall_body)
 	_add_box(stall, Vector3(0, 0.65, 0), Vector3(3.0, 1.3, 1.8), Color(0.48, 0.27, 0.13))
 	_add_box(stall, Vector3(0, 1.65, 0), Vector3(3.4, 0.22, 2.2), Color(0.72, 0.24, 0.16))
 	_add_box(stall, Vector3(-1.38, 1.25, 0), Vector3(0.14, 2.5, 0.14), Color(0.25, 0.19, 0.14))
@@ -97,8 +109,20 @@ func _add_stall(at: Vector3) -> void:
 func _add_fountain(at: Vector3) -> void:
 	var fountain := Node3D.new()
 	fountain.name = "AnimatedFountain"
+	fountain.set_script(INTERACTABLE_SCRIPT)
+	fountain.interaction_kind = "fountain"
 	fountain.position = at
 	add_child(fountain)
+	var fountain_body := StaticBody3D.new()
+	fountain_body.name = "InteractionCollision"
+	var fountain_shape := CollisionShape3D.new()
+	var fountain_cylinder := CylinderShape3D.new()
+	fountain_cylinder.radius = 2.25
+	fountain_cylinder.height = 1.25
+	fountain_shape.shape = fountain_cylinder
+	fountain_shape.position.y = 0.65
+	fountain_body.add_child(fountain_shape)
+	fountain.add_child(fountain_body)
 	_add_cylinder(fountain, Vector3(0, 0.18, 0), 2.4, 0.36, Color(0.55, 0.59, 0.62))
 	_add_cylinder(fountain, Vector3(0, 0.48, 0), 1.85, 0.22, Color(0.68, 0.72, 0.75))
 	_add_cylinder(fountain, Vector3(0, 0.95, 0), 0.32, 0.85, Color(0.48, 0.53, 0.57))
@@ -162,7 +186,7 @@ func _add_box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color) ->
 func _add_people(bounds: AABB, ground_y: float) -> void:
 	var start := Vector3(bounds.position.x + bounds.size.x * 0.18, ground_y, bounds.position.z + bounds.size.z * 0.24)
 	var step := maxf(4.0, minf(bounds.size.x, bounds.size.z) * 0.055)
-	for index in 3:
+	for index in 6:
 		var npc := Node3D.new()
 		npc.name = "CityWalker_%d" % index
 		npc.set_script(NPC_SCRIPT)
