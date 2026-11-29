@@ -13,6 +13,7 @@ var walk_clip: StringName = &""
 var idle_clip: StringName = &""
 
 func _ready() -> void:
+	_add_interaction_collision()
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animation_player == null:
 		return
@@ -59,3 +60,23 @@ func _play_idle() -> void:
 func _play_clip(clip: StringName) -> void:
 	if animation_player and animation_player.current_animation != clip:
 		animation_player.play(clip)
+
+func get_interaction_text() -> String:
+	return "تفاعل: تحدث مع أحد سكان روما"
+
+func interact(player: Node) -> void:
+	var director := get_tree().get_first_node_in_group("game_director")
+	if director and director.has_method("handle_world_interaction"):
+		director.call("handle_world_interaction", "citizen", self)
+
+func _add_interaction_collision() -> void:
+	var body := StaticBody3D.new()
+	body.name = "InteractionCollision"
+	var collision := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.42
+	capsule.height = 1.85
+	collision.shape = capsule
+	collision.position.y = 0.92
+	body.add_child(collision)
+	add_child(body)
