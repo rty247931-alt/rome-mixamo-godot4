@@ -7,6 +7,7 @@ var coins: int = 0
 var _status_label: Label
 var _quest_label: Label
 var _feedback: String = "ابدأ من السوق وتحدث مع التاجر."
+var _arabic_font: FontFile
 
 const QUESTS := [
 	{"title": "بداية الحياة في روما", "hint": "اذهب إلى أحد أكشاك السوق وتحدث مع التاجر.", "kind": "stall"},
@@ -21,6 +22,11 @@ func _ready() -> void:
 	_refresh_hud()
 
 func _build_hud() -> void:
+	# The web export downloads this font before importing the project.
+	# Keep a fallback so the project can still open when the font is absent locally.
+	if ResourceLoader.exists("res://fonts/NotoSansArabic.ttf"):
+		_arabic_font = load("res://fonts/NotoSansArabic.ttf") as FontFile
+
 	var layer := CanvasLayer.new()
 	layer.name = "GameHUD"
 	layer.layer = 20
@@ -48,20 +54,29 @@ func _build_hud() -> void:
 
 	var heading := Label.new()
 	heading.text = "روما | يوم جديد"
+	_apply_arabic_label(heading)
 	heading.add_theme_font_size_override("font_size", 20)
 	heading.add_theme_color_override("font_color", Color(0.96, 0.82, 0.56))
 	column.add_child(heading)
 
 	_quest_label = Label.new()
+	_apply_arabic_label(_quest_label)
 	_quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_quest_label.add_theme_font_size_override("font_size", 15)
 	_quest_label.add_theme_color_override("font_color", Color(0.96, 0.95, 0.88))
 	column.add_child(_quest_label)
 
 	_status_label = Label.new()
+	_apply_arabic_label(_status_label)
 	_status_label.add_theme_font_size_override("font_size", 14)
 	_status_label.add_theme_color_override("font_color", Color(0.65, 0.88, 0.72))
 	column.add_child(_status_label)
+
+func _apply_arabic_label(label: Label) -> void:
+	label.text_direction = Control.TEXT_DIRECTION_RTL
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if _arabic_font:
+		label.add_theme_font_override("font", _arabic_font)
 
 func _refresh_hud() -> void:
 	if not is_instance_valid(_quest_label):
