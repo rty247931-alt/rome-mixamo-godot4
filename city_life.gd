@@ -187,7 +187,7 @@ func _add_people(bounds: AABB, ground_y: float) -> void:
 	var start := Vector3(bounds.position.x + bounds.size.x * 0.18, ground_y, bounds.position.z + bounds.size.z * 0.24)
 	var step := maxf(4.0, minf(bounds.size.x, bounds.size.z) * 0.055)
 	for index in 6:
-		var npc := Node3D.new()
+		var npc := CharacterBody3D.new()
 		npc.name = "CityWalker_%d" % index
 		npc.set_script(NPC_SCRIPT)
 		npc.position = start + Vector3(step * index, 0, step * 2.7)
