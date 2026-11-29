@@ -6,6 +6,7 @@ var quest_step: int = 0
 var coins: int = 0
 var _status_label: Label
 var _quest_label: Label
+var _feedback: String = "ابدأ من السوق وتحدث مع التاجر."
 
 const QUESTS := [
 	{"title": "بداية الحياة في روما", "hint": "اذهب إلى أحد أكشاك السوق وتحدث مع التاجر.", "kind": "stall"},
@@ -70,11 +71,13 @@ func _refresh_hud() -> void:
 		_quest_label.text = "المهمة: %s\n%s" % [quest.title, quest.hint]
 	else:
 		_quest_label.text = "اكتملت المهمة الأولى! استكشف روما وتفاعل مع أهلها."
-	_status_label.text = "النقود: %d دينار" % coins
+	_status_label.text = "%s  |  النقود: %d دينار" % [_feedback, coins]
 
 func show_message(message: String) -> void:
 	if is_instance_valid(_status_label):
-		_status_label.text = message + "  |  %d دينار" % coins
+		_feedback = message
+	if is_instance_valid(_status_label):
+		_status_label.text = "%s  |  %d دينار" % [_feedback, coins]
 
 func handle_world_interaction(kind: String, _actor: Node = null) -> void:
 	if quest_step >= QUESTS.size():
