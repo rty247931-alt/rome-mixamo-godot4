@@ -88,7 +88,7 @@ func _add_stall(at: Vector3) -> void:
 	var stall := Node3D.new()
 	stall.name = "MarketStall"
 	stall.set_script(INTERACTABLE_SCRIPT)
-	stall.interaction_kind = "stall"
+	stall.set("interaction_kind", "stall")
 	stall.position = at
 	add_child(stall)
 	var stall_body := StaticBody3D.new()
@@ -110,7 +110,7 @@ func _add_fountain(at: Vector3) -> void:
 	var fountain := Node3D.new()
 	fountain.name = "AnimatedFountain"
 	fountain.set_script(INTERACTABLE_SCRIPT)
-	fountain.interaction_kind = "fountain"
+	fountain.set("interaction_kind", "fountain")
 	fountain.position = at
 	add_child(fountain)
 	var fountain_body := StaticBody3D.new()
