@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="PackedScene" path="res://mixamo_player/player.tscn" id="1_player"]
 [ext_resource type="PackedScene" path="res://city/Final_meshFix_FinalUV_Everything.fbx" id="2_city"]
