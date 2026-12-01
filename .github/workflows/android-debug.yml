@@ -1,0 +1,31 @@
+name: Build JuicePOS Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, juicepos-backend ]
+    paths: [ 'www/**', 'android/**', 'docs/**', 'package.json', 'capacitor.config.json', '.github/workflows/android-debug.yml' ]
+permissions:
+  contents: read
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.2.1' }
+      - run: npm install --no-audit --no-fund
+      - run: npm run check
+      - run: npx cap sync android
+      - run: gradle --no-daemon -p android assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JuicePOS-Android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

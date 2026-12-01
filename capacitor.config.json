@@ -1,0 +1,9 @@
+{
+  "appId": "com.juicepos.app",
+  "appName": "JuicePOS",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

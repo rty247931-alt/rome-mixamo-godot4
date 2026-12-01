@@ -1,0 +1,3 @@
+plugins { id 'com.android.application' }
+android { namespace 'com.juicepos.app'; compileSdk 34; defaultConfig { applicationId 'com.juicepos.app'; minSdk 23; targetSdk 34; versionCode 1; versionName '1.0.0' } }
+dependencies { implementation project(':capacitor-android') }

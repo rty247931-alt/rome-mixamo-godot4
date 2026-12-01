@@ -1,0 +1,14 @@
+services:
+  juicepos-api:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      JUICEPOS_API_KEY: ${JUICEPOS_API_KEY:?Set JUICEPOS_API_KEY}
+      DB_PATH: /data/juicepos-server.db
+      CORS_ORIGINS: capacitor://localhost,https://localhost
+    volumes:
+      - juicepos_data:/data
+    restart: unless-stopped
+volumes:
+  juicepos_data:
