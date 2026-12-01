@@ -18,7 +18,7 @@ const {spawn}=require('node:child_process'),fs=require('node:fs'),os=require('no
   r=await fetch(base+'/api/v1/backups',{headers});assert.equal((await r.json()).backups.length,1);
   // The first unified account safely inherits the pre-existing shared cloud snapshot.
   r=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'AliPOS',password:'StrongPass123!'})});
-  assert.equal(r.status,201);const first=await r.json();assert.ok(first.token);assert.equal(first.user.username,'alipos');assert.equal(first.migratedLegacy,true);
+  const first=await r.json();assert.equal(r.status,201,JSON.stringify(first)+' '+childOutput);assert.ok(first.token);assert.equal(first.user.username,'alipos');assert.equal(first.migratedLegacy,true);
   const accountHeaders={...headers,Authorization:'Bearer '+first.token};
   r=await fetch(base+'/api/v1/auth/me',{headers:accountHeaders});assert.equal(r.status,200);assert.equal((await r.json()).user.identifier,'alipos');
   r=await fetch(base+'/api/v1/account/snapshot',{headers:accountHeaders});let accountState=await r.json();assert.equal(accountState.exists,true);assert.deepEqual(accountState.snapshot,snapshot);assert.equal(accountState.revision,1);
