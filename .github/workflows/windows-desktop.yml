@@ -2,7 +2,7 @@ name: Build JuicePOS Windows Desktop
 on:
   workflow_dispatch:
   push:
-    branches: [ main, juicepos-backend, juicepos-lan-apk-pc, juicepos-windows-desktop, juicepos-unified-account-login ]
+    branches: [ main, juicepos-backend, juicepos-lan-apk-pc, juicepos-windows-desktop, juicepos-unified-account-login, juicepos-offline-first ]
     paths: [ 'www/**', 'desktop/**', '.github/workflows/windows-desktop.yml' ]
 permissions:
   contents: read
