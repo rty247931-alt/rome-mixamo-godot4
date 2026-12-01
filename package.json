@@ -8,7 +8,7 @@
     "dev:backend": "npm --prefix backend run dev",
     "sync:android": "npx cap sync android",
     "build:android:debug": "npx cap sync android && gradle --no-daemon -p android assembleDebug",
-    "check": "node --check backend/server.js && node scripts/check-html.js"
+    "check": "node --check backend/server.js && node --check backend/account-auth.js && node --check backend/test-backend.js && node scripts/check-html.js"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.1",
