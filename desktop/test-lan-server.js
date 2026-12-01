@@ -1,21 +1,25 @@
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),net=require('node:net');
 const Database=require('better-sqlite3');
 const {startLanServer}=require('./lan-server');
 (async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'juicepos-lan-test-'));
  const key='test-local-pairing-key-32-characters-minimum';
- const port=41000+Math.floor(Math.random()*15000);
+ const port=41000+Math.floor(Math.random()*12000);
  fs.writeFileSync(path.join(dir,'lan-config.json'),JSON.stringify({key,port}));
+ const blocker=net.createServer();
+ await new Promise((resolve,reject)=>{blocker.once('error',reject);blocker.listen(port,'127.0.0.1',resolve)});
  const db=new Database(path.join(dir,'test.db'));
  db.exec('CREATE TABLE app_state(id INTEGER PRIMARY KEY CHECK(id=1),json TEXT NOT NULL,updated_at INTEGER NOT NULL)');
  const initial={items:[{id:'pc-item',name:'من الكمبيوتر'}],orders:[]};
  db.prepare('INSERT INTO app_state(id,json,updated_at) VALUES(1,?,?)').run(JSON.stringify(initial),Date.now()-5000);
  let notified=0;
- const {server}=startLanServer({app:{getPath:()=>dir},db,onSnapshotUpdated:()=>notified++});
+ const {server,ready,info}=startLanServer({app:{getPath:()=>dir},db,onSnapshotUpdated:()=>notified++});
  try{
-  await new Promise((resolve,reject)=>{server.once('listening',resolve);server.once('error',reject)});
-  const base='http://127.0.0.1:'+port;
+  await ready;
+  assert.notEqual(info.port,port,'server must automatically select another port when configured port is occupied');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'lan-config.json'),'utf8')).port,info.port,'selected port must persist');
+  const base='http://127.0.0.1:'+info.port;
   let r=await fetch(base+'/health');assert.equal(r.status,200);
   r=await fetch(base+'/api/v1/ping',{headers:{Authorization:'Bearer wrong'}});assert.equal(r.status,401);
   const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
@@ -28,6 +32,10 @@ const {startLanServer}=require('./lan-server');
   const desktop={items:[{id:'pc-new',name:'تعديل الكمبيوتر'}],orders:[]};
   db.prepare('UPDATE app_state SET json=?,updated_at=? WHERE id=1').run(JSON.stringify(desktop),Date.now()+2000);
   r=await fetch(base+'/api/v1/snapshot',{headers});body=await r.json();assert.deepEqual(body.snapshot,desktop);assert.equal(body.revision,3);
-  console.log('JuicePOS LAN integration: PASS (auth, PC->APK pull, APK->PC push, conflict protection, desktop changes visible)');
- }finally{await new Promise(resolve=>server.close(resolve));db.close();fs.rmSync(dir,{recursive:true,force:true})}
+  console.log('JuicePOS LAN integration: PASS (occupied-port fallback, auth, PC->APK pull, APK->PC push, conflict protection, desktop changes visible)');
+ }finally{
+  await new Promise(resolve=>server.close(resolve));
+  await new Promise(resolve=>blocker.close(resolve));
+  db.close();fs.rmSync(dir,{recursive:true,force:true});
+ }
 })().catch(e=>{console.error(e);process.exit(1)});
