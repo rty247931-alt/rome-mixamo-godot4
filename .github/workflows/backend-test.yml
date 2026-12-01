@@ -1,0 +1,22 @@
+name: JuicePOS Backend Tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [juicepos-windows-desktop]
+    paths: ['backend/**', '.github/workflows/backend-test.yml']
+permissions:
+  contents: read
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install --no-audit --no-fund
+      - name: Test API and sync conflict protection
+        working-directory: backend
+        run: npm test
