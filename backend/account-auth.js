@@ -44,9 +44,8 @@ async function initAccountSchema({pool,db,usePostgres}){
     await client.query("ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'staff'");
     const rows=(await client.query('SELECT id FROM juicepos_accounts ORDER BY created_at ASC,id ASC')).rows;
     if(rows.length){
-     await client.query("UPDATE juicepos_accounts SET username=NULL WHERE username='abdo' AND id<>$1",[rows[0].id]);
      await client.query("UPDATE juicepos_accounts SET role='staff' WHERE id<>$1",[rows[0].id]);
-     await client.query("UPDATE juicepos_accounts SET role='owner',username='abdo' WHERE id=$1",[rows[0].id]);
+     await client.query("UPDATE juicepos_accounts SET role='owner' WHERE id=$1",[rows[0].id]);
     }
    }finally{
     await client.query('SELECT pg_advisory_unlock(781234571)');
@@ -82,9 +81,8 @@ async function initAccountSchema({pool,db,usePostgres}){
   const rows=db.prepare('SELECT id FROM juicepos_accounts ORDER BY created_at ASC,id ASC').all();
   if(rows.length){
    const migrate=db.transaction(()=>{
-    db.prepare("UPDATE juicepos_accounts SET username=NULL WHERE username='abdo' AND id<>?").run(rows[0].id);
     db.prepare("UPDATE juicepos_accounts SET role='staff' WHERE id<>?").run(rows[0].id);
-    db.prepare("UPDATE juicepos_accounts SET role='owner',username='abdo' WHERE id=?").run(rows[0].id);
+    db.prepare("UPDATE juicepos_accounts SET role='owner' WHERE id=?").run(rows[0].id);
    });migrate();
   }
  }
@@ -116,7 +114,7 @@ function createAccountRouter({pool,db,usePostgres}){
     if(existing.rowCount){await client.query('ROLLBACK');throw Object.assign(new Error('account_exists'),{status:409})}
     const count=Number((await client.query('SELECT COUNT(*) AS n FROM juicepos_accounts')).rows[0].n);
     if(count>0){await client.query('ROLLBACK');throw Object.assign(new Error('owner_already_exists'),{status:409})}
-    if(normalized!=='abdo'){await client.query('ROLLBACK');throw Object.assign(new Error('invalid_username'),{status:400})}
+
     await client.query('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at,role) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,normalized,isEmail?normalized:null,isEmail?null:normalized,salt,passwordHash,createdAt,'owner']);
     if(count===0){
      const legacy=await client.query('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1');
@@ -135,8 +133,8 @@ function createAccountRouter({pool,db,usePostgres}){
     if(db.prepare('SELECT id FROM juicepos_accounts WHERE identifier=?').get(normalized))throw Object.assign(new Error('account_exists'),{status:409});
     const count=db.prepare('SELECT COUNT(*) AS n FROM juicepos_accounts').get().n;
     if(count>0)throw Object.assign(new Error('owner_already_exists'),{status:409});
-    if(normalized!=='abdo')throw Object.assign(new Error('invalid_username'),{status:400});
-    db.prepare('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at,role) VALUES(?,?,?,?,?,?,?,?)').run(id,normalized,isEmail?normalized:null,'abdo',salt,passwordHash,createdAt,'owner');
+
+    db.prepare('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at,role) VALUES(?,?,?,?,?,?,?,?)').run(id,normalized,isEmail?normalized:null,isEmail?null:normalized,salt,passwordHash,createdAt,'owner');
     if(count===0){
      const legacy=db.prepare('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1').get();
      if(legacy){db.prepare('INSERT INTO juicepos_account_state(account_id,snapshot_json,revision,updated_at) VALUES(?,?,?,?)').run(id,legacy.snapshot_json,legacy.revision||1,legacy.updated_at||createdAt);migratedLegacy=true}
