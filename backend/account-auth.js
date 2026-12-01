@@ -67,6 +67,17 @@ async function initAccountSchema({pool,db,usePostgres}){
        if(app.rowCount){const x=app.rows[0];await client.query('INSERT INTO juicepos_shop_state(shop_id,snapshot_json,revision,updated_at) VALUES($1,$2,$3,$4) ON CONFLICT(shop_id) DO NOTHING',[shopId,x.snapshot_json,Number(x.revision)||1,x.updated_at||now()]);}
       }
      }
+     const shopState=await client.query('SELECT snapshot_json FROM juicepos_shop_state WHERE shop_id=$1',[shopId]);
+     if(shopState.rowCount){
+      let oldUsers=[];try{oldUsers=JSON.parse(shopState.rows[0].snapshot_json).users||[]}catch{}
+      for(const u of oldUsers){
+       const username=normalize(u?.user||'');
+       if(!u?.salt||!u?.h||!username||username==='admin'||!(/^[\p{L}\p{N}._-]{3,40}$/u.test(username)))continue;
+       const exists=await client.query('SELECT id FROM juicepos_accounts WHERE identifier=$1',[username]);if(exists.rowCount)continue;
+       const role=u.role==='admin'?'manager':'staff',id=String(u.id||crypto.randomUUID()),salt=crypto.randomBytes(16).toString('hex'),hash=crypto.randomBytes(64).toString('hex');
+       await client.query('INSERT INTO juicepos_accounts(id,identifier,username,password_salt,password_hash,created_at,role,shop_id,display_name,legacy_salt,legacy_hash) VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[id,username,salt,hash,now(),role,shopId,String(u.name||username).slice(0,80),String(u.salt),String(u.h)]);
+      }
+     }
     }
    }finally{await client.query('SELECT pg_advisory_unlock(781234571)')}
   }finally{client.release()}
@@ -109,7 +120,7 @@ async function initAccountSchema({pool,db,usePostgres}){
     let oldUsers=[];try{oldUsers=JSON.parse(shopState.snapshot_json).users||[]}catch{}
     for(const u of oldUsers){
      const username=normalize(u?.user||'');
-     if(!u?.salt||!u?.h||!username||username==='admin'||!(/^[\\p{L}\\p{N}._-]{3,40}$/u.test(username)))continue;
+     if(!u?.salt||!u?.h||!username||username==='admin'||!(/^[\p{L}\p{N}._-]{3,40}$/u.test(username)))continue;
      if(db.prepare('SELECT id FROM juicepos_accounts WHERE identifier=?').get(username))continue;
      const role=u.role==='admin'?'manager':'staff',id=String(u.id||crypto.randomUUID()),salt=crypto.randomBytes(16).toString('hex'),hash=crypto.randomBytes(64).toString('hex');
      try{db.prepare('INSERT INTO juicepos_accounts(id,identifier,username,password_salt,password_hash,created_at,role,shop_id,display_name,legacy_salt,legacy_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,username,username,salt,hash,now(),role,shopId,String(u.name||username).slice(0,80),String(u.salt),String(u.h))}catch(error){if(!String(error.code||'').includes('CONSTRAINT'))throw error}
