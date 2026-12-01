@@ -9,7 +9,7 @@ const origins=(process.env.CORS_ORIGINS||'capacitor://localhost,https://localhos
 app.use(cors({origin(origin,cb){if(!origin||origin==='null'||origins.includes('*')||origins.includes(origin))return cb(null,true);return cb(new Error('Origin is not allowed by CORS'))}}));
 app.use(express.json({limit:'10mb',strict:true}));app.use('/api/',rateLimit({windowMs:60000,limit:120,standardHeaders:true,legacyHeaders:false}));
 const now=()=>new Date().toISOString(),fail=(res,status,error,extra={})=>res.status(status).json({ok:false,error,...extra});
-function requireKey(req,res,next){const supplied=(req.get('authorization')||'').replace(/^Bearer\\s+/i,'');const a=Buffer.from(supplied),b=Buffer.from(API_KEY);if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'unauthorized');next()}
+function requireKey(req,res,next){const supplied=(req.get('authorization')||'').replace(/^Bearer\s+/i,'');const a=Buffer.from(supplied),b=Buffer.from(API_KEY);if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'unauthorized');next()}
 const state=()=>db.prepare('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1').get()||null;
 const log=db.prepare('INSERT INTO sync_log(device_id,action,revision,created_at) VALUES(?,?,?,?)');
 app.get('/health',(_req,res)=>res.json({ok:true,service:'JuicePOS API',time:now()}));
