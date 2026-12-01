@@ -199,6 +199,25 @@ function createAccountRouter({pool,db,usePostgres}){
   }catch(error){console.error('Account login failed:',error);fail(res,500,'login_failed')}
  });
  router.get('/auth/me',requireAccount,(req,res)=>res.json({ok:true,user:{id:req.account.id,identifier:req.account.identifier,email:req.account.email,username:req.account.username,displayName:'المدير',role:req.account.role,createdAt:req.account.created_at}}));
+ router.post('/auth/change-password',requireAccount,authLimiter,async(req,res)=>{
+  try{
+   const {currentPassword,newPassword}=req.body||{};
+   if(typeof currentPassword!=='string'||typeof newPassword!=='string')return fail(res,400,'missing_password');
+   if(newPassword.length<8||newPassword.length>128)return fail(res,400,'weak_password');
+   const row=usePostgres
+    ?(await pool.query('SELECT password_salt,password_hash FROM juicepos_accounts WHERE id=$1',[req.account.id])).rows[0]
+    :db.prepare('SELECT password_salt,password_hash FROM juicepos_accounts WHERE id=?').get(req.account.id);
+   if(!row)return fail(res,401,'invalid_credentials');
+   const candidate=(await scrypt(currentPassword,row.password_salt,64)).toString('hex');
+   const a=Buffer.from(candidate,'hex'),b=Buffer.from(row.password_hash,'hex');
+   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'invalid_credentials');
+   const salt=crypto.randomBytes(16).toString('hex');
+   const passwordHash=(await scrypt(newPassword,salt,64)).toString('hex');
+   if(usePostgres)await pool.query('UPDATE juicepos_accounts SET password_salt=$1,password_hash=$2 WHERE id=$3',[salt,passwordHash,req.account.id]);
+   else db.prepare('UPDATE juicepos_accounts SET password_salt=?,password_hash=? WHERE id=?').run(salt,passwordHash,req.account.id);
+   res.json({ok:true});
+  }catch(error){console.error('Account password update failed:',error);fail(res,500,'password_update_failed')}
+ });
  router.post('/auth/logout',requireAccount,async(req,res)=>{
   try{
    if(usePostgres)await pool.query('DELETE FROM juicepos_sessions WHERE token_hash=$1',[req.accountTokenHash]);
