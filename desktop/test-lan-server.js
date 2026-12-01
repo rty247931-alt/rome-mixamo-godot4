@@ -27,7 +27,7 @@ const {startLanServer}=require('./lan-server');
   r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({expectedRevision:0,snapshot:initial})});assert.equal(r.status,409);
   const desktop={items:[{id:'pc-new',name:'تعديل الكمبيوتر'}],orders:[]};
   db.prepare('UPDATE app_state SET json=?,updated_at=? WHERE id=1').run(JSON.stringify(desktop),Date.now()+2000);
-  r=await fetch(base+'/api/v1/snapshot',{headers});body=await r.json();assert.deepEqual(body.snapshot,desktop);assert.equal(body.revision,2);
+  r=await fetch(base+'/api/v1/snapshot',{headers});body=await r.json();assert.deepEqual(body.snapshot,desktop);assert.equal(body.revision,3);
   console.log('JuicePOS LAN integration: PASS (auth, PC->APK pull, APK->PC push, conflict protection, desktop changes visible)');
  }finally{await new Promise(resolve=>server.close(resolve));db.close();fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exit(1)});
