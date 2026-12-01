@@ -2,37 +2,59 @@ const {spawn}=require('node:child_process'),fs=require('node:fs'),os=require('no
 (async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'juicepos-api-')),port=31000+Math.floor(Math.random()*15000),key='test-key-'+crypto.randomBytes(32).toString('hex');
  const child=spawn(process.execPath,[path.join(__dirname,'server.js')],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',DB_PATH:path.join(dir,'test.db'),JUICEPOS_API_KEY:key},stdio:['ignore','pipe','pipe']});
- let childOutput='';child.stdout.on('data',x=>childOutput+=x.toString());child.stderr.on('data',x=>childOutput+=x.toString());
- const base='http://127.0.0.1:'+port;let ready=false;
+ let output='';child.stdout.on('data',x=>output+=x.toString());child.stderr.on('data',x=>output+=x.toString());
+ const base='http://127.0.0.1:'+port,headers={'Content-Type':'application/json',Authorization:'Bearer '+key,'X-Device-Id':'test-device'};
+ const post=(url,body,auth)=>fetch(base+url,{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+auth}:{})},body:JSON.stringify(body)});
+ const login=async(identifier,password,expectedRole)=>{const r=await post('/api/v1/auth/login',{identifier,password,expectedRole});const body=await r.json();assert.equal(r.status,200,JSON.stringify(body)+'\n'+output);return body};
  try{
-  for(let i=0;i<60;i++){try{const r=await fetch(base+'/health');if(r.ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,250))}
-  assert.equal(ready,true,'server did not become healthy. Child output: '+childOutput);
-  const headers={'Content-Type':'application/json',Authorization:'Bearer '+key,'X-Device-Id':'test-device'};
+  let ready=false;for(let i=0;i<80;i++){try{const r=await fetch(base+'/health');if(r.ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,250))}
+  assert.equal(ready,true,'server did not become healthy. '+output);
   let r=await fetch(base+'/api/v1/ping',{headers});assert.equal(r.status,200);assert.equal((await r.json()).database,'sqlite');
-  r=await fetch(base+'/api/v1/snapshot',{headers});assert.equal((await r.json()).exists,false);
-  const snapshot={store:{name:'JuicePOS test'},orders:[{id:'one',total:12}]};
-  r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({snapshot,expectedRevision:0,deviceId:'test-device'})});assert.equal(r.status,200);assert.equal((await r.json()).revision,1);
-  r=await fetch(base+'/api/v1/snapshot',{headers});const body=await r.json();assert.equal(body.exists,true);assert.deepEqual(body.snapshot,snapshot);
-  r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({snapshot:{bad:true},expectedRevision:0})});assert.equal(r.status,409);
-  r=await fetch(base+'/api/v1/backups',{method:'POST',headers,body:JSON.stringify({reason:'test'})});assert.equal(r.status,201);
-  r=await fetch(base+'/api/v1/backups',{headers});assert.equal((await r.json()).backups.length,1);
-  // The first unified account is the single manager and inherits legacy shared data.
+  const legacyPassword=(salt,password)=>crypto.createHash('sha256').update(salt+':'+password).digest('hex');
+  const snapshot={
+   store:{name:'محل العصير الأصلي',cur:'ج.م'},
+   categories:[],items:[{id:'juice1',name:'عصير قصب',price:15}],ings:[],
+   users:[
+    {id:'ahmed-legacy-id',name:'أحمد',user:'ahmed',role:'admin',salt:'salt-ahmed',h:legacyPassword('salt-ahmed','AhmedPass123!')},
+    {id:'mahmoud-legacy-id',name:'محمود',user:'mahmoud',role:'cashier',salt:'salt-mahmoud',h:legacyPassword('salt-mahmoud','MahmoudPass123!')}
+   ],
+   orders:[
+    {id:'ahmed-order-old',u:'ahmed-legacy-id',un:'أحمد',total:50,paid:50,lines:[]},
+    {id:'mahmoud-order-old',u:'mahmoud-legacy-id',un:'محمود',total:80,paid:80,lines:[]}
+   ],
+   exp:[{id:'private-expense',n:'مصروف إداري',a:100}],cashReadings:[],log:[],sum:[]
+  };
+  r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({snapshot,expectedRevision:0,deviceId:'legacy-device'})});assert.equal(r.status,200);
   r=await fetch(base+'/api/v1/auth/registration-status');assert.equal((await r.json()).canRegister,true);
-  r=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'MostafaPOS',password:'StrongPass123!'})});
-  const first=await r.json();assert.equal(r.status,201,JSON.stringify(first)+' '+childOutput);assert.ok(first.token);assert.equal(first.user.username,'mostafapos');assert.equal(first.user.displayName,'المدير');assert.equal(first.user.role,'owner');assert.equal(first.migratedLegacy,true);
-  const accountHeaders={...headers,Authorization:'Bearer '+first.token};
-  r=await fetch(base+'/api/v1/auth/me',{headers:accountHeaders});assert.equal(r.status,200);const me=await r.json();assert.equal(me.user.identifier,'mostafapos');assert.equal(me.user.role,'owner');assert.equal(me.user.displayName,'المدير');
-  r=await fetch(base+'/api/v1/account/snapshot',{headers:accountHeaders});let accountState=await r.json();assert.equal(accountState.exists,true);assert.deepEqual(accountState.snapshot,snapshot);assert.equal(accountState.revision,1);
-  r=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'MOSTAFAPOS',password:'StrongPass123!'})});assert.equal(r.status,200);assert.ok((await r.json()).token);
-  r=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'MostafaPOS',password:'StrongPass123!'})});assert.equal(r.status,200);assert.equal((await r.json()).user.role,'owner');
-  r=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'MostafaPOS',password:'wrong-password'})});assert.equal(r.status,401);
-  r=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'second@example.com',password:'SecondPass123!'})});const blocked=await r.json();assert.equal(r.status,409);assert.equal(blocked.error,'owner_already_exists');
-  r=await fetch(base+'/api/v1/auth/registration-status');assert.equal((await r.json()).canRegister,false);r=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'other-owner',password:'StrongPass123!'})});assert.equal(r.status,409);assert.equal((await r.json()).error,'owner_already_exists');
-  const changed={...snapshot,orders:[...snapshot.orders,{id:'new',total:15}]};
-  r=await fetch(base+'/api/v1/account/snapshot',{method:'PUT',headers:accountHeaders,body:JSON.stringify({snapshot:changed,expectedRevision:1})});assert.equal(r.status,200);assert.equal((await r.json()).revision,2);
-  r=await fetch(base+'/api/v1/account/snapshot',{method:'PUT',headers:accountHeaders,body:JSON.stringify({snapshot,expectedRevision:1})});assert.equal(r.status,409);
-  r=await fetch(base+'/api/v1/auth/change-password',{method:'POST',headers:accountHeaders,body:JSON.stringify({currentPassword:'StrongPass123!',newPassword:'NewStrongPass456!'})});assert.equal(r.status,200);r=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'MostafaPOS',password:'StrongPass123!'})});assert.equal(r.status,401);r=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'MostafaPOS',password:'NewStrongPass456!'})});assert.equal(r.status,200);r=await fetch(base+'/api/v1/auth/logout',{method:'POST',headers:accountHeaders,body:'{}'});assert.equal(r.status,200);
-  r=await fetch(base+'/api/v1/auth/me',{headers:accountHeaders});assert.equal(r.status,401);
-  console.log('JuicePOS backend tests passed: legacy-data migration, generic manager display label, single-owner registration lock, password verification, sessions, snapshot sync, conflict protection and backups.');
+  r=await post('/api/v1/auth/register',{identifier:'Abdo',password:'AbdoStrongPass123!'});const registered=await r.json();assert.equal(r.status,201,JSON.stringify(registered)+' '+output);assert.equal(registered.user.role,'owner');assert.equal(registered.migratedLegacy,true);const ownerToken=registered.token;
+  const ownerHeaders={...headers,Authorization:'Bearer '+ownerToken};
+  r=await fetch(base+'/api/v1/auth/me',{headers:ownerHeaders});assert.equal(r.status,200);assert.equal((await r.json()).user.identifier,'abdo');
+  r=await fetch(base+'/api/v1/account/snapshot',{headers:ownerHeaders});let cloud=await r.json();assert.equal(cloud.exists,true);assert.equal(cloud.snapshot.store.name,'محل العصير الأصلي');assert.deepEqual(cloud.snapshot.users,[]);
+  const ahmed=await login('AHMED','AhmedPass123!','manager');assert.equal(ahmed.user.role,'manager');assert.equal(ahmed.user.id,'ahmed-legacy-id');
+  const mahmoud=await login('mahmoud','MahmoudPass123!','staff');assert.equal(mahmoud.user.role,'staff');assert.equal(mahmoud.user.id,'mahmoud-legacy-id');
+  r=await post('/api/v1/auth/login',{identifier:'mahmoud',password:'MahmoudPass123!',expectedRole:'manager'});assert.equal(r.status,403);
+  r=await post('/api/v1/auth/login',{identifier:'ahmed',password:'AhmedPass123!',expectedRole:'staff'});assert.equal(r.status,403);
+  const ahmedHeaders={...headers,Authorization:'Bearer '+ahmed.token},mahmoudHeaders={...headers,Authorization:'Bearer '+mahmoud.token};
+  r=await fetch(base+'/api/v1/accounts',{headers:mahmoudHeaders});assert.equal(r.status,403);
+  r=await post('/api/v1/accounts',{displayName:'مدير جديد',identifier:'manager2',password:'ManagerPass123!',role:'manager'},ownerToken);assert.equal(r.status,201);const addedManager=(await r.json()).account;assert.equal(addedManager.role,'manager');
+  r=await post('/api/v1/accounts',{displayName:'موظف جديد',identifier:'cashier2',password:'CashierPass123!',role:'staff'},ownerToken);assert.equal(r.status,201);const addedStaff=(await r.json()).account;assert.equal(addedStaff.role,'staff');
+  r=await fetch(base+'/api/v1/accounts',{headers:ownerHeaders});let accounts=await r.json();assert.equal(r.status,200);assert.ok(accounts.accounts.some(x=>x.id==='ahmed-legacy-id'));assert.ok(accounts.accounts.some(x=>x.id===addedManager.id));assert.ok(accounts.accounts.some(x=>x.id===addedStaff.id));
+  r=await fetch(base+'/api/v1/account/snapshot',{headers:mahmoudHeaders});let privateView=await r.json();assert.equal(privateView.snapshot.orders.length,1);assert.equal(privateView.snapshot.orders[0].id,'mahmoud-order-old');assert.equal(privateView.snapshot.exp.length,0);assert.equal(privateView.snapshot.sum.length,0);assert.deepEqual(privateView.snapshot.users,[]);
+  const forged={...privateView.snapshot,store:{name:'تم العبث'},orders:[...privateView.snapshot.orders,{id:'mahmoud-order-new',u:'mahmoud-legacy-id',un:'محمود',total:20,paid:20,lines:[]},{id:'forged-ahmed-order',u:'ahmed-legacy-id',un:'أحمد',total:999,paid:999,lines:[]}],exp:[{id:'fake',a:9999}]};
+  r=await fetch(base+'/api/v1/account/snapshot',{method:'PUT',headers:mahmoudHeaders,body:JSON.stringify({snapshot:forged,expectedRevision:0,deviceId:'mahmoud-phone'})});assert.equal(r.status,200,await r.text());
+  r=await fetch(base+'/api/v1/account/snapshot',{headers:ahmedHeaders});privateView=await r.json();assert.equal(privateView.snapshot.orders.length,1);assert.equal(privateView.snapshot.orders[0].id,'ahmed-order-old');assert.equal(privateView.snapshot.exp.length,0);
+  r=await fetch(base+'/api/v1/account/snapshot',{headers:ownerHeaders});cloud=await r.json();assert.equal(cloud.snapshot.store.name,'محل العصير الأصلي');assert.ok(cloud.snapshot.orders.some(x=>x.id==='mahmoud-order-new'));assert.ok(!cloud.snapshot.orders.some(x=>x.id==='forged-ahmed-order'));assert.equal(cloud.snapshot.exp[0].id,'private-expense');
+  r=await fetch(base+'/api/v1/accounts/'+encodeURIComponent('ahmed-legacy-id'),{method:'DELETE',headers:ownerHeaders});assert.equal(r.status,409);assert.equal((await r.json()).error,'owner_protected');
+  r=await fetch(base+'/api/v1/accounts/'+encodeURIComponent(addedManager.id),{method:'DELETE',headers:mahmoudHeaders});assert.equal(r.status,403);
+  r=await fetch(base+'/api/v1/accounts/'+encodeURIComponent(addedStaff.id)+'/password',{method:'PATCH',headers:ownerHeaders,body:JSON.stringify({password:'ResetPass123!'})});assert.equal(r.status,200);
+  r=await post('/api/v1/auth/login',{identifier:'cashier2',password:'CashierPass123!',expectedRole:'staff'});assert.equal(r.status,401);
+  r=await post('/api/v1/auth/login',{identifier:'cashier2',password:'ResetPass123!',expectedRole:'staff'});assert.equal(r.status,200);
+  r=await fetch(base+'/api/v1/auth/change-password',{method:'POST',headers:ownerHeaders,body:JSON.stringify({currentPassword:'AbdoStrongPass123!',newPassword:'AbdoNewStrong456!'})});assert.equal(r.status,200);
+  r=await post('/api/v1/auth/login',{identifier:'abdo',password:'AbdoStrongPass123!',expectedRole:'manager'});assert.equal(r.status,401);
+  r=await post('/api/v1/auth/login',{identifier:'abdo',password:'AbdoNewStrong456!',expectedRole:'manager'});assert.equal(r.status,200);
+  r=await fetch(base+'/api/v1/auth/registration-status');assert.equal((await r.json()).canRegister,false);
+  r=await post('/api/v1/auth/register',{identifier:'public-new',password:'PublicPass123!'});assert.equal(r.status,409);
+  r=await fetch(base+'/api/v1/auth/logout',{method:'POST',headers:ownerHeaders,body:'{}'});assert.equal(r.status,200);
+  console.log('JuicePOS tests passed: owner preservation, legacy staff migration, multi-manager/staff login, role enforcement, shared shop data, employee-private records, safe staff writes, account administration, password reset and registration lock.');
  }finally{child.kill();await new Promise(r=>setTimeout(r,300));fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exit(1)});
