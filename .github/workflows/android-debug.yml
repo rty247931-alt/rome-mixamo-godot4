@@ -2,8 +2,8 @@ name: Build JuicePOS Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, juicepos-backend ]
-    paths: [ 'www/**', 'android/**', 'backend/**', 'docs/**', 'scripts/**', 'package.json', 'capacitor.config.json', '.github/workflows/android-debug.yml' ]
+    branches: [ main, juicepos-backend, juicepos-lan-apk-pc ]
+    paths: [ 'www/**', 'android/**', 'desktop/**', 'backend/**', 'docs/**', 'scripts/**', 'package.json', 'capacitor.config.json', '.github/workflows/android-debug.yml' ]
 permissions:
   contents: read
 concurrency:
