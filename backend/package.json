@@ -4,7 +4,7 @@
   "private": true,
   "description": "JuicePOS API with persistent PostgreSQL cloud storage and local SQLite fallback",
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "scripts": {
     "start": "node server.js",
