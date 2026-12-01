@@ -9,7 +9,7 @@ const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 const normalize=value=>String(value||'').normalize('NFKC').trim().toLowerCase();
 const fail=(res,status,error,extra={})=>res.status(status).json({ok:false,error,...extra});
 const isManager=role=>role==='owner'||role==='manager';
-const authLimiter=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'too_many_attempts'}});
+const authLimiter=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'too_many_attempts'}});
 const publicUser=row=>({id:row.id,identifier:row.identifier,email:row.email,username:row.username,displayName:row.display_name|| (isManager(row.role)?'مدير':'موظف'),role:row.role,createdAt:row.created_at});
 
 async function initAccountSchema({pool,db,usePostgres}){
