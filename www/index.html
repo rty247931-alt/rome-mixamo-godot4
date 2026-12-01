@@ -60,7 +60,7 @@ const save=()=>{const snapshot=JSON.stringify(D);try{localStorage.setItem(K,snap
 // Optional server sync: manual, revision-checked, and never silently overwrites another device.
 const cloudConfig=()=>{try{return JSON.parse(localStorage.getItem('juicepos_cloud')||'{}')}catch(x){return {}}};
 const cloudSaveConfig=c=>localStorage.setItem('juicepos_cloud',JSON.stringify(c));
-const ACCOUNT_API='https://juicepos-cloud-rty247931-9332.vercel.app';
+const ACCOUNT_API='https://juicepos-cloud-git-juicepos-offline-first-rty247931-9332.vercel.app';
 let accountToken=localStorage.getItem('juicepos_account_token')||'',accountUser=null,accountMode='login',accountRevision=0,accountDirty=false,accountSyncPaused=false,accountSyncTimer=null,accountSyncBusy=false,accountPollTimer=null;
 const accountDeviceId=()=>{let id=localStorage.getItem('juicepos_device_id');if(!id){id='device-'+uid()+'-'+Date.now().toString(36);localStorage.setItem('juicepos_device_id',id)}return id};
 const ACCOUNT_PENDING_KEY='juicepos_account_pending';let accountChangeVersion=0;
