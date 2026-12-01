@@ -19,9 +19,9 @@ const {spawn}=require('node:child_process'),fs=require('node:fs'),os=require('no
     {id:'mahmoud-legacy-id',name:'محمود',user:'mahmoud',role:'cashier',salt:'salt-mahmoud',h:legacyPassword('salt-mahmoud','MahmoudPass123!')}
    ],
    orders:[
-    {id:'ahmed-order-old',u:'ahmed-legacy-id',un:'أحمد',total:50,paid:50,lines:[]},
-    {id:'mahmoud-order-old',u:'mahmoud-legacy-id',un:'محمود',total:80,paid:80,lines:[]}
-   ],
+    {id:'ahmed-order-old',u:'ahmed-legacy-id',un:'أحمد',day:'2026-12-02',total:50,paid:50,cashReceived:50,lines:[]},
+    {id:'mahmoud-order-old',u:'mahmoud-legacy-id',un:'محمود',day:'2026-12-02',total:80,paid:80,cashReceived:80,lines:[]}
+   ],cashDay:{date:'2026-12-02',opening:100,sales:130,startedBy:'مدير',lastReading:230},
    exp:[{id:'private-expense',n:'مصروف إداري',a:100}],cashReadings:[],log:[],sum:[]
   };
   r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({snapshot,expectedRevision:0,deviceId:'legacy-device'})});assert.equal(r.status,200);
@@ -39,7 +39,7 @@ const {spawn}=require('node:child_process'),fs=require('node:fs'),os=require('no
   r=await post('/api/v1/accounts',{displayName:'مدير جديد',identifier:'manager2',password:'ManagerPass123!',role:'manager'},ownerToken);assert.equal(r.status,201);const addedManager=(await r.json()).account;assert.equal(addedManager.role,'manager');
   r=await post('/api/v1/accounts',{displayName:'موظف جديد',identifier:'cashier2',password:'CashierPass123!',role:'staff'},ownerToken);assert.equal(r.status,201);const addedStaff=(await r.json()).account;assert.equal(addedStaff.role,'staff');
   r=await fetch(base+'/api/v1/accounts',{headers:ownerHeaders});let accounts=await r.json();assert.equal(r.status,200);assert.ok(accounts.accounts.some(x=>x.id==='ahmed-legacy-id'));assert.ok(accounts.accounts.some(x=>x.id===addedManager.id));assert.ok(accounts.accounts.some(x=>x.id===addedStaff.id));
-  r=await fetch(base+'/api/v1/account/snapshot',{headers:mahmoudHeaders});let privateView=await r.json();assert.equal(privateView.snapshot.orders.length,1);assert.equal(privateView.snapshot.orders[0].id,'mahmoud-order-old');assert.equal(privateView.snapshot.exp.length,0);assert.equal(privateView.snapshot.sum.length,0);assert.deepEqual(privateView.snapshot.users,[]);
+  r=await fetch(base+'/api/v1/account/snapshot',{headers:mahmoudHeaders});let privateView=await r.json();assert.equal(privateView.snapshot.orders.length,1);assert.equal(privateView.snapshot.orders[0].id,'mahmoud-order-old');assert.equal(privateView.snapshot.exp.length,0);assert.equal(privateView.snapshot.sum.length,0);assert.equal(privateView.snapshot.cashDay.opening,0);assert.equal(privateView.snapshot.cashDay.sales,80);assert.equal(privateView.snapshot.cashDay.lastReading,null);assert.deepEqual(privateView.snapshot.users,[]);
   const forged={...privateView.snapshot,store:{name:'تم العبث'},orders:[...privateView.snapshot.orders,{id:'mahmoud-order-new',u:'mahmoud-legacy-id',un:'محمود',total:20,paid:20,lines:[]},{id:'forged-ahmed-order',u:'ahmed-legacy-id',un:'أحمد',total:999,paid:999,lines:[]}],exp:[{id:'fake',a:9999}]};
   r=await fetch(base+'/api/v1/account/snapshot',{method:'PUT',headers:mahmoudHeaders,body:JSON.stringify({snapshot:forged,expectedRevision:0,deviceId:'mahmoud-phone'})});assert.equal(r.status,200,await r.text());
   r=await fetch(base+'/api/v1/account/snapshot',{headers:mahmoudHeaders});privateView=await r.json();assert.equal(privateView.snapshot.orders.length,2);assert.ok(privateView.snapshot.orders.every(x=>String(x.u)==='mahmoud-legacy-id'));assert.equal(privateView.snapshot.exp.length,0);
