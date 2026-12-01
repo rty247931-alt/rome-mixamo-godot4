@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "cors": "^2.8.5"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -24,6 +25,7 @@
     },
     "files": [
       "main.js",
+      "lan-server.js",
       "preload.js",
       "www/**/*",
       "package.json"
