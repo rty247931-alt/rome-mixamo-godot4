@@ -35,8 +35,44 @@ function registerDatabaseHandlers(){
   });
   ipcMain.handle('juicepos:lan:getInfo',()=>lan?.info||null);
 }
+function installDesktopLanAutofill(win){
+  win.webContents.on('did-finish-load',()=>{
+    const script=`(()=>{
+      if(window.__juiceposDesktopLanAutofill)return;
+      window.__juiceposDesktopLanAutofill=true;
+      let busy=false;
+      const apply=async()=>{
+        if(busy)return;
+        const url=document.getElementById('lan-url');
+        const key=document.getElementById('lan-key');
+        if(!url||!key||!window.JuicePOSNativeSQLite?.getLanInfo)return;
+        busy=true;
+        try{
+          const info=await window.JuicePOSNativeSQLite.getLanInfo();
+          if(!info)return;
+          const cfg=(()=>{try{return JSON.parse(localStorage.getItem('juicepos_lan')||'{}')}catch{return {}}})();
+          const hostUrl=(info.addresses&&info.addresses[0])||'';
+          if(hostUrl)cfg.url=hostUrl;
+          cfg.key=info.key||cfg.key||'';
+          localStorage.setItem('juicepos_lan',JSON.stringify(cfg));
+          url.value=cfg.url||'';
+          key.value=cfg.key||'';
+          key.type='text';
+          const status=document.getElementById('lan-status');
+          if(status)status.textContent=hostUrl?'الكمبيوتر جاهز للربط المحلي. العنوان: '+(info.addresses||[]).join(' — '):'خدمة الاتصال تعمل، لكن لم يتم العثور على عنوان شبكة. اتصل بشبكة Wi-Fi أو Ethernet.';
+        }catch(error){console.error('JuicePOS desktop LAN settings:',error)}
+        finally{busy=false}
+      };
+      const root=document.getElementById('app');
+      if(root)new MutationObserver(apply).observe(root,{childList:true,subtree:true});
+      apply();
+    })();`;
+    win.webContents.executeJavaScript(script).catch(error=>console.error('Desktop LAN autofill failed:',error));
+  });
+}
 function createWindow(){
   const win=new BrowserWindow({width:1440,height:900,minWidth:900,minHeight:650,autoHideMenuBar:true,backgroundColor:'#edf1f5',webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  installDesktopLanAutofill(win);
   win.loadFile(path.join(__dirname,'www','index.html'));
   win.webContents.setWindowOpenHandler(({url})=>{if(url.startsWith('https://'))shell.openExternal(url);return {action:'deny'}});
 }
@@ -54,7 +90,7 @@ if(hasSingleInstanceLock){
     }catch(error){
       console.error('JuicePOS startup failed:',error);
       const {dialog}=require('electron');
-      await dialog.showMessageBox({type:'error',title:'تعذر تشغيل JuicePOS',message:'لم يتمكن البرنامج من بدء خدمة الاتصال المحلي.',detail:String(error?.message||error)+'\n\nلم يتم حذف قاعدة البيانات. أغلق البرنامج وأعد المحاولة.'});
+      await dialog.showMessageBox({type:'error',title:'تعذر تشغيل JuicePOS',message:'لم يتمكن البرنامج من بدء خدمة الاتصال المحلي.',detail:String(error?.message||error)+'\\n\\nلم يتم حذف قاعدة البيانات. أغلق البرنامج وأعد المحاولة.'});
       app.quit();
     }
   });
