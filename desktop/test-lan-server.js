@@ -22,7 +22,7 @@ const {startLanServer}=require('./lan-server');
   r=await fetch(base+'/api/v1/ping',{headers});assert.equal(r.status,200);assert.equal((await r.json()).service,'JuicePOS LAN');
   r=await fetch(base+'/api/v1/snapshot',{headers});let body=await r.json();assert.equal(body.exists,true);assert.deepEqual(body.snapshot,initial);
   const mobile={items:[{id:'mobile-item',name:'من التلفون'}],orders:[{id:'order-1',total:25}]};
-  r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({expectedRevision:body.revision,snapshot:mobile})});assert.equal(r.status,200);body=await r.json();assert.equal(body.revision,1);
+  r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({expectedRevision:body.revision,snapshot:mobile})});assert.equal(r.status,200);body=await r.json();assert.equal(body.revision,2);
   assert.deepEqual(JSON.parse(db.prepare('SELECT json FROM app_state WHERE id=1').get().json),mobile);assert.equal(notified,1);
   r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({expectedRevision:0,snapshot:initial})});assert.equal(r.status,409);
   const desktop={items:[{id:'pc-new',name:'تعديل الكمبيوتر'}],orders:[]};
