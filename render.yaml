@@ -2,7 +2,7 @@ services:
   - type: web
     name: juicepos-cloud
     runtime: docker
-    plan: 1c-2g
+    plan: free
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /health
@@ -11,13 +11,9 @@ services:
         value: 0.0.0.0
       - key: PORT
         value: 3000
-      - key: DB_PATH
-        value: /var/data/juicepos-server.db
+      - key: DATABASE_URL
+        sync: false
       - key: JUICEPOS_API_KEY
         generateValue: true
       - key: CORS_ORIGINS
         value: capacitor://localhost,https://localhost,file://
-    disk:
-      name: juicepos-data
-      mountPath: /var/data
-      sizeGB: 1
