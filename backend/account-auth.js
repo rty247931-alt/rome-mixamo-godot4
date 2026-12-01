@@ -134,6 +134,16 @@ function createAccountRouter({pool,db,usePostgres}){
  const authLimiter=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'too_many_attempts'}});
  const queryOne=async(sql,params=[],sqliteSql=sql.replace(/\$(\d+)/g,'?$1'))=>usePostgres?(await pool.query(sql,params)).rows[0]||null:db.prepare(sqliteSql).get(...params);
  const queryAll=async(sql,params=[],sqliteSql=sql.replace(/\$(\d+)/g,'?$1'))=>usePostgres?(await pool.query(sql,params)).rows:db.prepare(sqliteSql).all(...params);
+ const importLegacyUsers=async(shopId,snapshot)=>{
+  for(const u of (snapshot?.users||[])){
+   const username=normalize(u?.user||'');
+   if(!u?.salt||!u?.h||!username||username==='admin'||!(/^[\p{L}\p{N}._-]{3,40}$/u.test(username)))continue;
+   if(await queryOne('SELECT id FROM juicepos_accounts WHERE identifier=$1',[username]))continue;
+   const role=u.role==='admin'?'manager':'staff',id=String(u.id||crypto.randomUUID()),salt=crypto.randomBytes(16).toString('hex'),hash=crypto.randomBytes(64).toString('hex'),displayName=String(u.name||username).slice(0,80);
+   if(usePostgres)await pool.query('INSERT INTO juicepos_accounts(id,identifier,username,password_salt,password_hash,created_at,role,shop_id,display_name,legacy_salt,legacy_hash) VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[id,username,salt,hash,now(),role,shopId,displayName,String(u.salt),String(u.h)]);
+   else db.prepare('INSERT INTO juicepos_accounts(id,identifier,username,password_salt,password_hash,created_at,role,shop_id,display_name,legacy_salt,legacy_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,username,username,salt,hash,now(),role,shopId,displayName,String(u.salt),String(u.h));
+  }
+ };
  async function insertAccount({identifier,password,displayName,role,shopId}){
   const normalized=normalize(identifier),name=String(displayName||'').trim();
   if(normalized.length<3||normalized.length>120)throw Object.assign(new Error('invalid_identifier'),{status:400});
@@ -203,7 +213,7 @@ function createAccountRouter({pool,db,usePostgres}){
    const token=await saveSession(account.id);
    const legacy=usePostgres?(await pool.query('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1')).rows[0]:db.prepare('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1').get();
    let migratedLegacy=false;
-   if(legacy){if(usePostgres)await pool.query('INSERT INTO juicepos_shop_state(shop_id,snapshot_json,revision,updated_at) VALUES($1,$2,$3,$4)',[shopId,legacy.snapshot_json,Number(legacy.revision)||1,legacy.updated_at||createdAt]);else db.prepare('INSERT INTO juicepos_shop_state(shop_id,snapshot_json,revision,updated_at) VALUES(?,?,?,?)').run(shopId,legacy.snapshot_json,Number(legacy.revision)||1,legacy.updated_at||createdAt);migratedLegacy=true}
+   if(legacy){if(usePostgres)await pool.query('INSERT INTO juicepos_shop_state(shop_id,snapshot_json,revision,updated_at) VALUES($1,$2,$3,$4)',[shopId,legacy.snapshot_json,Number(legacy.revision)||1,legacy.updated_at||createdAt]);else db.prepare('INSERT INTO juicepos_shop_state(shop_id,snapshot_json,revision,updated_at) VALUES(?,?,?,?)').run(shopId,legacy.snapshot_json,Number(legacy.revision)||1,legacy.updated_at||createdAt);migratedLegacy=true;await importLegacyUsers(shopId,JSON.parse(legacy.snapshot_json))}
    res.status(201).json({ok:true,token,migratedLegacy,user:{...account}});
   }catch(error){if(error.code==='23505'||error.code==='SQLITE_CONSTRAINT_UNIQUE')return fail(res,409,'account_exists');console.error(error);fail(res,500,'registration_failed')}
  });
@@ -259,7 +269,7 @@ function createAccountRouter({pool,db,usePostgres}){
   catch(error){if(error.status)return fail(res,error.status,error.message);if(error.code==='23505'||error.code==='SQLITE_CONSTRAINT_UNIQUE')return fail(res,409,'account_exists');console.error(error);fail(res,500,'account_create_failed')}
  });
  router.patch('/accounts/:id/password',requireAccount,requireManager,authLimiter,async(req,res)=>{
-  try{const password=req.body?.password;if(typeof password!=='string'||password.length<8||password.length>128)return fail(res,400,'weak_password');const row=await queryOne('SELECT id FROM juicepos_accounts WHERE id=$1 AND shop_id=$2',[req.params.id,req.account.shop_id]);if(!row)return fail(res,404,'account_not_found');const salt=crypto.randomBytes(16).toString('hex'),hash=(await scrypt(password,salt,64)).toString('hex');if(usePostgres)await pool.query('UPDATE juicepos_accounts SET password_salt=$1,password_hash=$2 WHERE id=$3',[salt,hash,row.id]);else db.prepare('UPDATE juicepos_accounts SET password_salt=?,password_hash=? WHERE id=?').run(salt,hash,row.id);res.json({ok:true})}
+  try{const password=req.body?.password;if(typeof password!=='string'||password.length<8||password.length>128)return fail(res,400,'weak_password');const row=await queryOne('SELECT id FROM juicepos_accounts WHERE id=$1 AND shop_id=$2',[req.params.id,req.account.shop_id]);if(!row)return fail(res,404,'account_not_found');const salt=crypto.randomBytes(16).toString('hex'),hash=(await scrypt(password,salt,64)).toString('hex');if(usePostgres){await pool.query('UPDATE juicepos_accounts SET password_salt=$1,password_hash=$2,legacy_salt=NULL,legacy_hash=NULL WHERE id=$3',[salt,hash,row.id]);await pool.query('DELETE FROM juicepos_sessions WHERE account_id=$1',[row.id])}else{db.prepare('UPDATE juicepos_accounts SET password_salt=?,password_hash=?,legacy_salt=NULL,legacy_hash=NULL WHERE id=?').run(salt,hash,row.id);db.prepare('DELETE FROM juicepos_sessions WHERE account_id=?').run(row.id)}res.json({ok:true})}
   catch(error){console.error(error);fail(res,500,'password_reset_failed')}
  });
  router.delete('/accounts/:id',requireAccount,requireManager,async(req,res)=>{
