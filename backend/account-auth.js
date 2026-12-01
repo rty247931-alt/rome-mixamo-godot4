@@ -144,7 +144,7 @@ function createAccountRouter({pool,db,usePostgres}){
    });
    tx();
   }
-  return{token,migratedLegacy,user:{id,identifier:normalized,email:isEmail?normalized:null,username:'abdo',displayName:'Abdo',role:'owner',createdAt}};
+  return{token,migratedLegacy,user:{id,identifier:normalized,email:isEmail?normalized:null,username:'abdo',displayName:'المدير',role:'owner',createdAt}};
  }
  async function findAccount(identifier){
   const normalized=normalize(identifier);
@@ -195,10 +195,10 @@ function createAccountRouter({pool,db,usePostgres}){
    if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'invalid_credentials');
    if(account.role!=='owner')return fail(res,403,'account_not_owner');
    const token=await saveSession(account.id);
-   res.json({ok:true,token,user:{id:account.id,identifier:account.identifier,email:account.email,username:account.username,displayName:'Abdo',role:account.role,createdAt:account.created_at}});
+   res.json({ok:true,token,user:{id:account.id,identifier:account.identifier,email:account.email,username:account.username,displayName:'المدير',role:account.role,createdAt:account.created_at}});
   }catch(error){console.error('Account login failed:',error);fail(res,500,'login_failed')}
  });
- router.get('/auth/me',requireAccount,(req,res)=>res.json({ok:true,user:{id:req.account.id,identifier:req.account.identifier,email:req.account.email,username:req.account.username,displayName:'Abdo',role:req.account.role,createdAt:req.account.created_at}}));
+ router.get('/auth/me',requireAccount,(req,res)=>res.json({ok:true,user:{id:req.account.id,identifier:req.account.identifier,email:req.account.email,username:req.account.username,displayName:'المدير',role:req.account.role,createdAt:req.account.created_at}}));
  router.post('/auth/logout',requireAccount,async(req,res)=>{
   try{
    if(usePostgres)await pool.query('DELETE FROM juicepos_sessions WHERE token_hash=$1',[req.accountTokenHash]);
