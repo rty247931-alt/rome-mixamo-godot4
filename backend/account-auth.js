@@ -11,7 +11,7 @@ const fail=(res,status,error,extra={})=>res.status(status).json({ok:false,error,
 
 async function initAccountSchema({pool,db,usePostgres}){
  if(usePostgres){
-  await pool.query(\`
+  await pool.query(`
    CREATE TABLE IF NOT EXISTS juicepos_accounts(
     id TEXT PRIMARY KEY, identifier TEXT NOT NULL UNIQUE, email TEXT UNIQUE,
     username TEXT UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL,
@@ -34,9 +34,9 @@ async function initAccountSchema({pool,db,usePostgres}){
     id BIGSERIAL PRIMARY KEY, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
     device_id TEXT NOT NULL, action TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL
    );
-  \`);
+  `);
  }else{
-  db.exec(\`
+  db.exec(`
    CREATE TABLE IF NOT EXISTS juicepos_accounts(
     id TEXT PRIMARY KEY, identifier TEXT NOT NULL UNIQUE, email TEXT UNIQUE,
     username TEXT UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL,
@@ -59,7 +59,7 @@ async function initAccountSchema({pool,db,usePostgres}){
     id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
     device_id TEXT NOT NULL, action TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL
    );
-  \`);
+  `);
  }
 }
 
