@@ -16,7 +16,7 @@ services:
       - key: JUICEPOS_API_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: capacitor://localhost,https://localhost
+        value: capacitor://localhost,https://localhost,file://
     disk:
       name: juicepos-data
       mountPath: /var/data
