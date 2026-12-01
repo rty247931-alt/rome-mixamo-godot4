@@ -1,4 +1,4 @@
-const express=require('express'),cors=require('cors'),crypto=require('node:crypto'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const express=require('express'),cors=require('cors'),crypto=require('node:crypto'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http');
 
 function startLanServer({app,db,onSnapshotUpdated=()=>{}}){
  const cfgFile=path.join(app.getPath('userData'),'lan-config.json');
@@ -49,7 +49,7 @@ function startLanServer({app,db,onSnapshotUpdated=()=>{}}){
   res.json({ok:true,revision:next,updatedAt:at});
  });
 
- const server=api.listen();
+ const server=http.createServer(api);
  const addresses=[];
  const ready=new Promise((resolve,reject)=>{
   let candidate=cfg.port,attempts=0,settled=false;
