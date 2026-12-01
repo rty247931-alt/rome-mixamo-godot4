@@ -117,7 +117,7 @@ function createAccountRouter({pool,db,usePostgres}){
     const count=Number((await client.query('SELECT COUNT(*) AS n FROM juicepos_accounts')).rows[0].n);
     if(count>0){await client.query('ROLLBACK');throw Object.assign(new Error('owner_already_exists'),{status:409})}
     if(normalized!=='abdo'){await client.query('ROLLBACK');throw Object.assign(new Error('invalid_username'),{status:400})}
-    await client.query('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at,role) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,normalized,isEmail?normalized:null,'abdo',salt,passwordHash,createdAt,'owner']);
+    await client.query('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at,role) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,normalized,isEmail?normalized:null,isEmail?null:normalized,salt,passwordHash,createdAt,'owner']);
     if(count===0){
      const legacy=await client.query('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1');
      if(legacy.rowCount){
@@ -146,7 +146,7 @@ function createAccountRouter({pool,db,usePostgres}){
    });
    tx();
   }
-  return{token,migratedLegacy,user:{id,identifier:normalized,email:isEmail?normalized:null,username:'abdo',displayName:'المدير',role:'owner',createdAt}};
+  return{token,migratedLegacy,user:{id,identifier:normalized,email:isEmail?normalized:null,username:isEmail?null:normalized,displayName:'المدير',role:'owner',createdAt}};
  }
  async function findAccount(identifier){
   const normalized=normalize(identifier);
