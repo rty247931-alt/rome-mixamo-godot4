@@ -16,12 +16,12 @@ const {spawn}=require('node:child_process'),fs=require('node:fs'),os=require('no
   r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({snapshot:{bad:true},expectedRevision:0})});assert.equal(r.status,409);
   r=await fetch(base+'/api/v1/backups',{method:'POST',headers,body:JSON.stringify({reason:'test'})});assert.equal(r.status,201);
   r=await fetch(base+'/api/v1/backups',{headers});assert.equal((await r.json()).backups.length,1);
-  // The first unified account is the single manager (Abdo) and inherits legacy shared data.
+  // The first unified account is the single manager and inherits legacy shared data.
   r=await fetch(base+'/api/v1/auth/registration-status');assert.equal((await r.json()).canRegister,true);
   r=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'AliPOS',password:'StrongPass123!'})});
-  const first=await r.json();assert.equal(r.status,201,JSON.stringify(first)+' '+childOutput);assert.ok(first.token);assert.equal(first.user.username,'abdo');assert.equal(first.user.displayName,'Abdo');assert.equal(first.user.role,'owner');assert.equal(first.migratedLegacy,true);
+  const first=await r.json();assert.equal(r.status,201,JSON.stringify(first)+' '+childOutput);assert.ok(first.token);assert.equal(first.user.username,'abdo');assert.equal(first.user.displayName,'المدير');assert.equal(first.user.role,'owner');assert.equal(first.migratedLegacy,true);
   const accountHeaders={...headers,Authorization:'Bearer '+first.token};
-  r=await fetch(base+'/api/v1/auth/me',{headers:accountHeaders});assert.equal(r.status,200);const me=await r.json();assert.equal(me.user.identifier,'alipos');assert.equal(me.user.role,'owner');assert.equal(me.user.displayName,'Abdo');
+  r=await fetch(base+'/api/v1/auth/me',{headers:accountHeaders});assert.equal(r.status,200);const me=await r.json();assert.equal(me.user.identifier,'alipos');assert.equal(me.user.role,'owner');assert.equal(me.user.displayName,'المدير');
   r=await fetch(base+'/api/v1/account/snapshot',{headers:accountHeaders});let accountState=await r.json();assert.equal(accountState.exists,true);assert.deepEqual(accountState.snapshot,snapshot);assert.equal(accountState.revision,1);
   r=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'ALIPOS',password:'StrongPass123!'})});assert.equal(r.status,200);assert.ok((await r.json()).token);
   r=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'AbDo',password:'StrongPass123!'})});assert.equal(r.status,200);assert.equal((await r.json()).user.role,'owner');
@@ -33,6 +33,6 @@ const {spawn}=require('node:child_process'),fs=require('node:fs'),os=require('no
   r=await fetch(base+'/api/v1/account/snapshot',{method:'PUT',headers:accountHeaders,body:JSON.stringify({snapshot,expectedRevision:1})});assert.equal(r.status,409);
   r=await fetch(base+'/api/v1/auth/logout',{method:'POST',headers:accountHeaders,body:'{}'});assert.equal(r.status,200);
   r=await fetch(base+'/api/v1/auth/me',{headers:accountHeaders});assert.equal(r.status,401);
-  console.log('JuicePOS backend tests passed: legacy-data migration, Abdo owner alias, single-owner registration lock, password verification, sessions, snapshot sync, conflict protection and backups.');
+  console.log('JuicePOS backend tests passed: legacy-data migration, generic manager display label, single-owner registration lock, password verification, sessions, snapshot sync, conflict protection and backups.');
  }finally{child.kill();await new Promise(r=>setTimeout(r,300));fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exit(1)});
