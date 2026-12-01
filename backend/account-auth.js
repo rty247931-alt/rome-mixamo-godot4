@@ -132,8 +132,9 @@ async function initAccountSchema({pool,db,usePostgres}){
 }
 function createAccountRouter({pool,db,usePostgres}){
  const router=express.Router();
- const queryOne=async(sql,params=[],sqliteSql=sql.replace(/\$(\d+)/g,'?$1'))=>usePostgres?(await pool.query(sql,params)).rows[0]||null:db.prepare(sqliteSql).get(...params);
- const queryAll=async(sql,params=[],sqliteSql=sql.replace(/\$(\d+)/g,'?$1'))=>usePostgres?(await pool.query(sql,params)).rows:db.prepare(sqliteSql).all(...params);
+ const sqliteStatement=(sql,params)=>{const values=[];const text=sql.replace(/\$(\d+)/g,(_m,n)=>{values.push(params[Number(n)-1]);return '?'});return{text,values}};
+ const queryOne=async(sql,params=[])=>{if(usePostgres)return (await pool.query(sql,params)).rows[0]||null;const q=sqliteStatement(sql,params);return db.prepare(q.text).get(...q.values)};
+ const queryAll=async(sql,params=[])=>{if(usePostgres)return (await pool.query(sql,params)).rows;const q=sqliteStatement(sql,params);return db.prepare(q.text).all(...q.values)};
  const importLegacyUsers=async(shopId,snapshot)=>{
   for(const u of (snapshot?.users||[])){
    const username=normalize(u?.user||'');
