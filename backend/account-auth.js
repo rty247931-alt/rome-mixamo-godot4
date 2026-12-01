@@ -193,8 +193,8 @@ function createAccountRouter({pool,db,usePostgres}){
    const candidate=(await scrypt(password,account.password_salt,64)).toString('hex');
    const a=Buffer.from(candidate,'hex'),b=Buffer.from(account.password_hash,'hex');
    if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'invalid_credentials');
-   const token=await saveSession(account.id);
    if(account.role!=='owner')return fail(res,403,'account_not_owner');
+   const token=await saveSession(account.id);
    res.json({ok:true,token,user:{id:account.id,identifier:account.identifier,email:account.email,username:account.username,displayName:'Abdo',role:account.role,createdAt:account.created_at}});
   }catch(error){console.error('Account login failed:',error);fail(res,500,'login_failed')}
  });
