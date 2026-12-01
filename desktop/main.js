@@ -1,12 +1,68 @@
-const {app,BrowserWindow,ipcMain,shell,dialog}=require('electron');
+const {app,BrowserWindow,ipcMain,shell}=require('electron');
 const path=require('node:path');
 const Database=require('better-sqlite3');
 const {startLanServer}=require('./lan-server');
-let db,lan;
+let db,lan,quitting=false;
+
+// A second launch focuses the existing app instead of starting a second LAN listener.
+const hasSingleInstanceLock=app.requestSingleInstanceLock();
+if(!hasSingleInstanceLock){
+  app.quit();
+}else{
+  app.on('second-instance',()=>{
+    const win=BrowserWindow.getAllWindows()[0];
+    if(win){if(win.isMinimized())win.restore();win.show();win.focus();}
+  });
+}
 function validJson(value){if(typeof value!=='string'||!value.trim())return false;try{const x=JSON.parse(value);return !!x&&typeof x==='object'&&!Array.isArray(x)}catch{return false}}
-function openDatabase(){const file=path.join(app.getPath('userData'),'juicepos.db');db=new Database(file);db.pragma('journal_mode = WAL');db.pragma('foreign_keys = ON');db.exec(`CREATE TABLE IF NOT EXISTS app_state(id INTEGER PRIMARY KEY CHECK(id=1),json TEXT NOT NULL,updated_at INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS backups(id INTEGER PRIMARY KEY AUTOINCREMENT,json TEXT NOT NULL,reason TEXT NOT NULL,created_at INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS schema_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);INSERT OR IGNORE INTO schema_meta(key,value) VALUES('schema_version','1');`)}
-function registerDatabaseHandlers(){ipcMain.handle('juicepos:sqlite:getSnapshot',()=>db.prepare('SELECT json FROM app_state WHERE id=1').get()?.json||null);ipcMain.handle('juicepos:sqlite:setSnapshot',(_e,json)=>{if(!validJson(json))return false;db.prepare('INSERT INTO app_state(id,json,updated_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json,updated_at=excluded.updated_at').run(json,Date.now());return true});ipcMain.handle('juicepos:sqlite:createBackup',(_e,json,reason)=>{if(!validJson(json))return -1;return Number(db.prepare('INSERT INTO backups(json,reason,created_at) VALUES(?,?,?)').run(json,String(reason||'backup').slice(0,120),Date.now()).lastInsertRowid)});ipcMain.handle('juicepos:lan:getInfo',()=>lan?.info||null)}
-function createWindow(){const win=new BrowserWindow({width:1440,height:900,minWidth:900,minHeight:650,autoHideMenuBar:true,backgroundColor:'#edf1f5',webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});win.loadFile(path.join(__dirname,'www','index.html'));win.webContents.setWindowOpenHandler(({url})=>{if(url.startsWith('https://'))shell.openExternal(url);return {action:'deny'}})}
-app.whenReady().then(async()=>{openDatabase();lan=startLanServer({app,db,onSnapshotUpdated:()=>{for(const win of BrowserWindow.getAllWindows())if(!win.isDestroyed())win.webContents.reload()}});registerDatabaseHandlers();createWindow();const info=lan.info;await dialog.showMessageBox({type:'info',title:'JuicePOS - الربط المحلي بدون إنترنت',message:'الكمبيوتر جاهز لاستقبال أجهزة JuicePOS على الشبكة المحلية',detail:'اتصل التلفون بنفس شبكة Wi-Fi أو Hotspot الكمبيوتر.\n\nعناوين الربط:\n'+(info.addresses.join('\n')||'لم يتم العثور على عنوان شبكة؛ اتصل بشبكة Wi-Fi أولاً')+'\n\nمفتاح الربط (احتفظ به سرياً):\n'+info.key+'\n\nفي تطبيق APK: الإعدادات > اتصال الأجهزة > الربط المحلي، ثم أدخل العنوان ومفتاح الربط.\nاترك هذا الكمبيوتر يعمل أثناء استخدام الأجهزة المتصلة.'});app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow()})});
-app.on('before-quit',()=>{if(lan?.server)lan.server.close();if(db){db.pragma('wal_checkpoint(TRUNCATE)');db.close();db=null}});
-app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});
+function openDatabase(){
+  const file=path.join(app.getPath('userData'),'juicepos.db');
+  db=new Database(file);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.exec(`CREATE TABLE IF NOT EXISTS app_state(id INTEGER PRIMARY KEY CHECK(id=1),json TEXT NOT NULL,updated_at INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS backups(id INTEGER PRIMARY KEY AUTOINCREMENT,json TEXT NOT NULL,reason TEXT NOT NULL,created_at INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS schema_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);INSERT OR IGNORE INTO schema_meta(key,value) VALUES('schema_version','1');`);
+}
+function registerDatabaseHandlers(){
+  ipcMain.handle('juicepos:sqlite:getSnapshot',()=>db.prepare('SELECT json FROM app_state WHERE id=1').get()?.json||null);
+  ipcMain.handle('juicepos:sqlite:setSnapshot',(_e,json)=>{
+    if(!validJson(json))return false;
+    db.prepare('INSERT INTO app_state(id,json,updated_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json,updated_at=excluded.updated_at').run(json,Date.now());
+    return true;
+  });
+  ipcMain.handle('juicepos:sqlite:createBackup',(_e,json,reason)=>{
+    if(!validJson(json))return -1;
+    return Number(db.prepare('INSERT INTO backups(json,reason,created_at) VALUES(?,?,?)').run(json,String(reason||'backup').slice(0,120),Date.now()).lastInsertRowid);
+  });
+  ipcMain.handle('juicepos:lan:getInfo',()=>lan?.info||null);
+}
+function createWindow(){
+  const win=new BrowserWindow({width:1440,height:900,minWidth:900,minHeight:650,autoHideMenuBar:true,backgroundColor:'#edf1f5',webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  win.loadFile(path.join(__dirname,'www','index.html'));
+  win.webContents.setWindowOpenHandler(({url})=>{if(url.startsWith('https://'))shell.openExternal(url);return {action:'deny'}});
+}
+if(hasSingleInstanceLock){
+  app.whenReady().then(async()=>{
+    try{
+      openDatabase();
+      lan=startLanServer({app,db,onSnapshotUpdated:()=>{
+        for(const win of BrowserWindow.getAllWindows())if(!win.isDestroyed())win.webContents.reload();
+      }});
+      await lan.ready;
+      registerDatabaseHandlers();
+      createWindow();
+      app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow()});
+    }catch(error){
+      console.error('JuicePOS startup failed:',error);
+      const {dialog}=require('electron');
+      await dialog.showMessageBox({type:'error',title:'تعذر تشغيل JuicePOS',message:'لم يتمكن البرنامج من بدء خدمة الاتصال المحلي.',detail:String(error?.message||error)+'\n\nلم يتم حذف قاعدة البيانات. أغلق البرنامج وأعد المحاولة.'});
+      app.quit();
+    }
+  });
+  app.on('before-quit',()=>{
+    if(quitting)return;
+    quitting=true;
+    if(lan?.server)lan.server.close();
+    if(db){try{db.pragma('wal_checkpoint(TRUNCATE)');db.close()}catch(error){console.error('Database close failed:',error)}db=null;}
+  });
+  app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});
+}
