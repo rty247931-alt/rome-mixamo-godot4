@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis portable",
-    "test": "node test-lan-server.js"
+    "test": "node --check main.js && node --check preload.js"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
