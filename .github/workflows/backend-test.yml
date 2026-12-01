@@ -2,7 +2,7 @@ name: JuicePOS Backend Tests
 on:
   workflow_dispatch:
   push:
-    branches: [juicepos-windows-desktop]
+    branches: [juicepos-windows-desktop, juicepos-unified-account-login]
     paths: ['backend/**', '.github/workflows/backend-test.yml']
 permissions:
   contents: read
