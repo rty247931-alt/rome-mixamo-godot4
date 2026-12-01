@@ -1,7 +1,7 @@
 require('dotenv').config();
 const express=require('express'),cors=require('cors'),helmet=require('helmet'),rateLimit=require('express-rate-limit'),crypto=require('node:crypto');
 const PORT=Number(process.env.PORT||3000),HOST=process.env.HOST||'0.0.0.0',API_KEY=process.env.JUICEPOS_API_KEY||'';
-if(API_KEY.length<32){console.error('Set JUICEPOS_API_KEY to a random secret of at least 32 characters.');process.exit(1)}
+if(API_KEY.length<32)console.error('JUICEPOS_API_KEY is missing or too short. Protected API routes will reject requests.');
 const usePostgres=!!process.env.DATABASE_URL;
 let db,pool;
 async function initDatabase(){
@@ -55,6 +55,8 @@ async function recordUpload(json,expected,id,timestamp){
  return result;
 }
 const app=express();app.disable('x-powered-by');app.use(helmet());
+let initPromise;
+app.use(async(_req,res,next)=>{try{if(!initPromise)initPromise=initDatabase();await initPromise;next()}catch(error){console.error('Database initialization failed:',error);fail(res,503,'database_unavailable')}});
 const origins=(process.env.CORS_ORIGINS||'capacitor://localhost,https://localhost,file://').split(',').map(x=>x.trim()).filter(Boolean);
 app.use(cors({origin(origin,cb){if(!origin||origin==='null'||origins.includes('*')||origins.includes(origin))return cb(null,true);return cb(new Error('Origin is not allowed by CORS'))}}));
 app.use(express.json({limit:'10mb',strict:true}));app.use('/api/',rateLimit({windowMs:60000,limit:120,standardHeaders:true,legacyHeaders:false}));
@@ -77,8 +79,8 @@ app.put('/api/v1/snapshot',requireKey,async(req,res)=>{
 app.post('/api/v1/backups',requireKey,async(req,res)=>{try{const row=await getState(usePostgres?pool:db);if(!row)return fail(res,404,'no_snapshot_to_backup');const reason=String((req.body||{}).reason||'manual-backup').slice(0,120),timestamp=now();let id;if(usePostgres){const r=await pool.query('INSERT INTO backups(snapshot_json,reason,revision,created_at) VALUES($1,$2,$3,$4) RETURNING id',[row.snapshot_json,reason,Number(row.revision),timestamp]);id=Number(r.rows[0].id)}else{id=Number(db.prepare('INSERT INTO backups(snapshot_json,reason,revision,created_at) VALUES(?,?,?,?)').run(row.snapshot_json,reason,row.revision,timestamp).lastInsertRowid)}res.status(201).json({ok:true,backupId:id,revision:Number(row.revision)})}catch(error){console.error(error);fail(res,500,'database_error')}});
 app.get('/api/v1/backups',requireKey,async(_req,res)=>{try{const rows=usePostgres?(await pool.query('SELECT id,reason,revision,created_at AS "createdAt" FROM backups ORDER BY id DESC LIMIT 50')).rows:db.prepare('SELECT id,reason,revision,created_at AS createdAt FROM backups ORDER BY id DESC LIMIT 50').all();res.json({ok:true,backups:rows})}catch(error){console.error(error);fail(res,500,'database_error')}});
 app.use((err,_req,res,_next)=>{if(err&&err.message==='Origin is not allowed by CORS')return fail(res,403,'origin_not_allowed');console.error(err);fail(res,500,'internal_server_error')});
-let server;
-async function start(){await initDatabase();server=app.listen(PORT,HOST,()=>console.log('JuicePOS API listening on '+HOST+':'+PORT+' ('+(usePostgres?'postgres':'sqlite')+')'))}
-function shutdown(){if(server)server.close(async()=>{try{if(pool)await pool.end();if(db)db.close()}finally{process.exit(0)}});else process.exit(0)}
-process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);
-start().catch(error=>{console.error('Database initialization failed:',error);process.exit(1)});
+if(require.main===module){
+ initPromise=initDatabase();
+ initPromise.then(()=>{const server=app.listen(PORT,HOST,()=>console.log('JuicePOS API listening on '+HOST+':'+PORT+' ('+(usePostgres?'postgres':'sqlite')+')'));process.on('SIGTERM',()=>server.close());process.on('SIGINT',()=>server.close())}).catch(error=>{console.error('Database initialization failed:',error);process.exit(1)});
+}
+module.exports=app;
