@@ -106,8 +106,8 @@ async function initAccountSchema({pool,db,usePostgres}){
 function createAccountRouter({pool,db,usePostgres}){
  const router=express.Router();
  const authLimiter=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'too_many_attempts'}});
- const queryOne=async(sql,params=[],sqliteSql=sql.replace(/\$\d+/g,'?'))=>usePostgres?(await pool.query(sql,params)).rows[0]||null:db.prepare(sqliteSql).get(...params);
- const queryAll=async(sql,params=[],sqliteSql=sql.replace(/\$\d+/g,'?'))=>usePostgres?(await pool.query(sql,params)).rows:db.prepare(sqliteSql).all(...params);
+ const queryOne=async(sql,params=[],sqliteSql=sql.replace(/\$(\d+)/g,'?$1'))=>usePostgres?(await pool.query(sql,params)).rows[0]||null:db.prepare(sqliteSql).get(...params);
+ const queryAll=async(sql,params=[],sqliteSql=sql.replace(/\$(\d+)/g,'?$1'))=>usePostgres?(await pool.query(sql,params)).rows:db.prepare(sqliteSql).all(...params);
  async function insertAccount({identifier,password,displayName,role,shopId}){
   const normalized=normalize(identifier),name=String(displayName||'').trim();
   if(normalized.length<3||normalized.length>120)throw Object.assign(new Error('invalid_identifier'),{status:400});
@@ -229,7 +229,7 @@ function createAccountRouter({pool,db,usePostgres}){
    if(req.params.id===req.account.id)return fail(res,409,'cannot_delete_self');
    const target=await queryOne('SELECT id,role FROM juicepos_accounts WHERE id=$1 AND shop_id=$2',[req.params.id,req.account.shop_id]);if(!target)return fail(res,404,'account_not_found');
    if(target.role==='owner')return fail(res,409,'owner_protected');
-   if(isManager(target.role)){const row=await queryOne('SELECT COUNT(*) AS n FROM juicepos_accounts WHERE shop_id=$1 AND role IN (\\'owner\\',\\'manager\\')',[req.account.shop_id]);if(Number(row.n)<=1)return fail(res,409,'last_manager')}
+   if(isManager(target.role)){const row=await queryOne("SELECT COUNT(*) AS n FROM juicepos_accounts WHERE shop_id=$1 AND role IN ('owner','manager')",[req.account.shop_id]);if(Number(row.n)<=1)return fail(res,409,'last_manager')}
    if(usePostgres)await pool.query('DELETE FROM juicepos_accounts WHERE id=$1',[target.id]);else db.prepare('DELETE FROM juicepos_accounts WHERE id=?').run(target.id);
    res.json({ok:true});
   }catch(error){console.error(error);fail(res,500,'account_delete_failed')}
@@ -240,7 +240,7 @@ function createAccountRouter({pool,db,usePostgres}){
    if(!row)return res.json({ok:true,exists:false,revision:0,snapshot:null});
    const deviceId=String(req.get('x-device-id')||'unknown').slice(0,100),at=now();
    await recordSync(req.account.id,deviceId,'download',Number(row.revision),at);
-   const full=JSON.parse(row.snapshot_json),snapshot=isManager(req.account.role)?full:safeStaffSnapshot(full,req.account.id);
+   const full=JSON.parse(row.snapshot_json);full.users=[];const snapshot=isManager(req.account.role)?full:safeStaffSnapshot(full,req.account.id);
    res.json({ok:true,exists:true,revision:Number(row.revision),updatedAt:row.updated_at,snapshot});
   }catch(error){console.error(error);fail(res,500,'database_error')}
  });
@@ -260,7 +260,7 @@ function createAccountRouter({pool,db,usePostgres}){
      const current=r.rows[0]||null,revision=current?Number(current.revision):0;
      if(!current&&expectedRevision!==0){await client.query('ROLLBACK');return fail(res,409,'revision_conflict',{currentRevision:revision})}
      if(isManager(req.account.role)&&revision!==expectedRevision){await client.query('ROLLBACK');return fail(res,409,'revision_conflict',{currentRevision:revision})}
-     const next=isManager(req.account.role)?JSON.parse(json):mergeStaffSnapshot(JSON.parse(current?.snapshot_json||'{}'),snapshot,req.account.id);
+     const next=isManager(req.account.role)?JSON.parse(json):mergeStaffSnapshot(JSON.parse(current?.snapshot_json||'{}'),snapshot,req.account.id);next.users=[];
      if(current)await client.query('INSERT INTO juicepos_account_backups(account_id,snapshot_json,reason,revision,created_at) VALUES($1,$2,$3,$4,$5)',[req.account.id,current.snapshot_json,'before-shop-sync',revision,at]);
      const newRevision=revision+1;
      await client.query('INSERT INTO juicepos_shop_state(shop_id,snapshot_json,revision,updated_at) VALUES($1,$2,$3,$4) ON CONFLICT(shop_id) DO UPDATE SET snapshot_json=EXCLUDED.snapshot_json,revision=EXCLUDED.revision,updated_at=EXCLUDED.updated_at',[req.account.shop_id,JSON.stringify(next),newRevision,at]);
