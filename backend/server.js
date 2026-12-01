@@ -1,5 +1,5 @@
 require('dotenv').config();
-const express=require('express'),cors=require('cors'),helmet=require('helmet'),rateLimit=require('express-rate-limit'),crypto=require('node:crypto');
+const express=require('express'),cors=require('cors'),helmet=require('helmet'),rateLimit=require('express-rate-limit'),crypto=require('node:crypto'),path=require('node:path');
 const PORT=Number(process.env.PORT||3000),HOST=process.env.HOST||'0.0.0.0',API_KEY=process.env.JUICEPOS_API_KEY||'';
 const {initAccountSchema,createAccountRouter}=require('./account-auth');
 if(API_KEY.length<32)console.error('JUICEPOS_API_KEY is missing or too short. Protected API routes will reject requests.');
@@ -57,6 +57,8 @@ async function recordUpload(json,expected,id,timestamp){
  return result;
 }
 const app=express();app.disable('x-powered-by');app.use(helmet());
+// Serve the JuicePOS web app at / while keeping /api/v1 routes on this same origin.
+app.use(express.static(path.join(__dirname,'public'),{index:'index.html',fallthrough:true}));
 let initPromise;
 app.use(async(_req,res,next)=>{try{if(!initPromise)initPromise=initDatabase();await initPromise;next()}catch(error){console.error('Database initialization failed:',error);fail(res,503,'database_unavailable')}});
 const origins=(process.env.CORS_ORIGINS||'capacitor://localhost,https://localhost,file://').split(',').map(x=>x.trim()).filter(Boolean);
