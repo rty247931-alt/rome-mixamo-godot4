@@ -19,7 +19,7 @@ function startLanServer({app,db,onSnapshotUpdated=()=>{}}){
  const fail=(res,status,error,extra={})=>res.status(status).json({ok:false,error,...extra});
  api.get('/health',(_q,s)=>s.json({ok:true,service:'JuicePOS LAN'}));
  api.use('/api/',(req,res,next)=>{
-  const v=(req.get('authorization')||'').replace(/^Bearer\\s+/i,'');
+  const v=(req.get('authorization')||'').replace(/^Bearer\s+/i,'');
   const a=Buffer.from(v),b=Buffer.from(cfg.key);
   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'unauthorized');
   next();
@@ -79,7 +79,7 @@ function startLanServer({app,db,onSnapshotUpdated=()=>{}}){
   };
   tryListen();
  });
- server.on('error',error=>console.error('JuicePOS LAN server error:',error));
+
  return {server,ready,info:{get port(){return cfg.port},get key(){return cfg.key},get addresses(){return addresses}}};
 }
 module.exports={startLanServer};
