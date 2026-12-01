@@ -41,8 +41,8 @@ table{width:100%;border-collapse:collapse}td,th{padding:10px 8px;border-bottom:1
 <script>
 (function(){const n=window.JuicePOSNativeSQLite;if(n)window.JuicePOSSQLite={
  async getSnapshot(){return n.getSnapshot()||null},
- async setSnapshot(jsonString){if(!n.setSnapshot(jsonString))throw new Error('SQLite write failed')},
- async createBackup(jsonString,reason){if(n.createBackup(jsonString,reason||'backup')<0)throw new Error('SQLite backup failed')}
+ async setSnapshot(jsonString){const ok=await n.setSnapshot(jsonString);if(ok===false)throw new Error('SQLite write failed')},
+ async createBackup(jsonString,reason){const id=await n.createBackup(jsonString,reason||'backup');if(typeof id==='number'&&id<0)throw new Error('SQLite backup failed')}
 };})();
 const K='juicepos',uid=()=>Math.random().toString(36).slice(2,10),$=s=>document.querySelector(s);
 const e=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
