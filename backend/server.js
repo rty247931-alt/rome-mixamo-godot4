@@ -62,7 +62,8 @@ app.use(async(_req,res,next)=>{try{if(!initPromise)initPromise=initDatabase();aw
 const origins=(process.env.CORS_ORIGINS||'capacitor://localhost,https://localhost,file://').split(',').map(x=>x.trim()).filter(Boolean);
 app.use(cors({origin(origin,cb){if(!origin||origin==='null'||origins.includes('*')||origins.includes(origin))return cb(null,true);return cb(new Error('Origin is not allowed by CORS'))}}));
 app.use(express.json({limit:'10mb',strict:true}));app.use('/api/',rateLimit({windowMs:60000,limit:120,standardHeaders:true,legacyHeaders:false}));
-app.use('/api/v1',createAccountRouter({pool,db,usePostgres}));
+let accountRouter;
+app.use('/api/v1',(req,res,next)=>{if(!accountRouter)accountRouter=createAccountRouter({pool,db,usePostgres});accountRouter(req,res,next)});
 function requireKey(req,res,next){if(API_KEY.length<32)return fail(res,503,'api_key_not_configured');const supplied=(req.get('authorization')||'').replace(/^Bearer\s+/i,'');const a=Buffer.from(supplied),b=Buffer.from(API_KEY);if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'unauthorized');next()}
 app.get('/health',async(_req,res)=>{try{if(usePostgres)await pool.query('SELECT 1');else db.prepare('SELECT 1').get();res.json({ok:true,service:'JuicePOS API',database:usePostgres?'postgres':'sqlite',time:now()})}catch(error){console.error('Health check failed:',error);fail(res,503,'database_unavailable')}});
 app.get('/api/v1/ping',requireKey,(_req,res)=>res.json({ok:true,service:'JuicePOS API',database:usePostgres?'postgres':'sqlite'}));
