@@ -19,7 +19,6 @@ async function initDatabase(){
   db=new Database(file);db.pragma('journal_mode = WAL');db.pragma('foreign_keys = ON');
   db.exec(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));
  }
- }
  await initAccountSchema({pool,db,usePostgres});
 }
 const now=()=>new Date().toISOString(),fail=(res,status,error,extra={})=>res.status(status).json({ok:false,error,...extra});
