@@ -6,6 +6,9 @@ on:
     paths: [ 'www/**', 'android/**', 'backend/**', 'docs/**', 'scripts/**', 'package.json', 'capacitor.config.json', '.github/workflows/android-debug.yml' ]
 permissions:
   contents: read
+concurrency:
+  group: juicepos-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   backend-smoke-test:
     runs-on: ubuntu-24.04
