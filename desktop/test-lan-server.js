@@ -8,7 +8,7 @@ const {startLanServer}=require('./lan-server');
  const port=41000+Math.floor(Math.random()*12000);
  fs.writeFileSync(path.join(dir,'lan-config.json'),JSON.stringify({key,port}));
  const blocker=net.createServer();
- await new Promise((resolve,reject)=>{blocker.once('error',reject);blocker.listen(port,'127.0.0.1',resolve)});
+ await new Promise((resolve,reject)=>{blocker.once('error',reject);blocker.listen(port,'0.0.0.0',resolve)});
  const db=new Database(path.join(dir,'test.db'));
  db.exec('CREATE TABLE app_state(id INTEGER PRIMARY KEY CHECK(id=1),json TEXT NOT NULL,updated_at INTEGER NOT NULL)');
  const initial={items:[{id:'pc-item',name:'من الكمبيوتر'}],orders:[]};
