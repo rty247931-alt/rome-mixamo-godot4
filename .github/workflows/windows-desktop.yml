@@ -17,13 +17,16 @@ jobs:
       - name: Prepare desktop web assets
         shell: pwsh
         run: Copy-Item -Recurse -Force www desktop/www
-      - name: Install and build Windows packages
+      - name: Install, test, and build Windows packages
         shell: pwsh
         working-directory: desktop
         run: |
           npm install --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: JuicePOS-Windows
