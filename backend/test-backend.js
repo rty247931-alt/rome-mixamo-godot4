@@ -15,6 +15,27 @@ const {spawn}=require('node:child_process'),fs=require('node:fs'),os=require('no
   r=await fetch(base+'/api/v1/snapshot',{method:'PUT',headers,body:JSON.stringify({snapshot:{bad:true},expectedRevision:0})});assert.equal(r.status,409);
   r=await fetch(base+'/api/v1/backups',{method:'POST',headers,body:JSON.stringify({reason:'test'})});assert.equal(r.status,201);
   r=await fetch(base+'/api/v1/backups',{headers});assert.equal((await r.json()).backups.length,1);
-  console.log('JuicePOS backend tests passed: health, auth, ping, snapshot upload/download, conflict protection, backups.');
+  // The first unified account safely inherits the pre-existing shared cloud snapshot.
+  r=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'AliPOS',password:'StrongPass123!'})});
+  assert.equal(r.status,201);const first=await r.json();assert.ok(first.token);assert.equal(first.user.username,'alipos');assert.equal(first.migratedLegacy,true);
+  const accountHeaders={...headers,Authorization:'Bearer '+first.token};
+  r=await fetch(base+'/api/v1/auth/me',{headers:accountHeaders});assert.equal(r.status,200);assert.equal((await r.json()).user.identifier,'alipos');
+  r=await fetch(base+'/api/v1/account/snapshot',{headers:accountHeaders});let accountState=await r.json();assert.equal(accountState.exists,true);assert.deepEqual(accountState.snapshot,snapshot);assert.equal(accountState.revision,1);
+  r=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'ALIPOS',password:'StrongPass123!'})});assert.equal(r.status,200);assert.ok((await r.json()).token);
+  r=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'alipos',password:'wrong-password'})});assert.equal(r.status,401);
+  r=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'alipos',password:'AnotherPass123!'})});assert.equal(r.status,409);
+  // A second account gets an isolated, empty data space.
+  r=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'second@example.com',password:'SecondPass123!'})});assert.equal(r.status,201);const second=await r.json();
+  const secondHeaders={...headers,Authorization:'Bearer '+second.token};
+  r=await fetch(base+'/api/v1/account/snapshot',{headers:secondHeaders});assert.equal((await r.json()).exists,false);
+  const secondSnapshot={store:{name:'Second shop'},orders:[{id:'private',total:77}]};
+  r=await fetch(base+'/api/v1/account/snapshot',{method:'PUT',headers:secondHeaders,body:JSON.stringify({snapshot:secondSnapshot,expectedRevision:0})});assert.equal(r.status,200);
+  r=await fetch(base+'/api/v1/account/snapshot',{headers:accountHeaders});accountState=await r.json();assert.deepEqual(accountState.snapshot,snapshot);
+  const changed={...snapshot,orders:[...snapshot.orders,{id:'new',total:15}]};
+  r=await fetch(base+'/api/v1/account/snapshot',{method:'PUT',headers:accountHeaders,body:JSON.stringify({snapshot:changed,expectedRevision:1})});assert.equal(r.status,200);assert.equal((await r.json()).revision,2);
+  r=await fetch(base+'/api/v1/account/snapshot',{method:'PUT',headers:accountHeaders,body:JSON.stringify({snapshot,expectedRevision:1})});assert.equal(r.status,409);
+  r=await fetch(base+'/api/v1/auth/logout',{method:'POST',headers:accountHeaders,body:'{}'});assert.equal(r.status,200);
+  r=await fetch(base+'/api/v1/auth/me',{headers:accountHeaders});assert.equal(r.status,401);
+  console.log('JuicePOS backend tests passed: legacy-data migration, username/email accounts, password verification, sessions, per-account isolation, snapshot sync, conflict protection and backups.');
  }finally{child.kill();await new Promise(r=>setTimeout(r,300));fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exit(1)});
