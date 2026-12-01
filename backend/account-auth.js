@@ -11,30 +11,40 @@ const fail=(res,status,error,extra={})=>res.status(status).json({ok:false,error,
 
 async function initAccountSchema({pool,db,usePostgres}){
  if(usePostgres){
-  await pool.query(`
-   CREATE TABLE IF NOT EXISTS juicepos_accounts(
-    id TEXT PRIMARY KEY, identifier TEXT NOT NULL UNIQUE, email TEXT UNIQUE,
-    username TEXT UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL
-   );
-   CREATE TABLE IF NOT EXISTS juicepos_sessions(
-    token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
-    expires_at TEXT NOT NULL, created_at TEXT NOT NULL
-   );
-   CREATE INDEX IF NOT EXISTS juicepos_sessions_account_idx ON juicepos_sessions(account_id);
-   CREATE TABLE IF NOT EXISTS juicepos_account_state(
-    account_id TEXT PRIMARY KEY REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
-    snapshot_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL
-   );
-   CREATE TABLE IF NOT EXISTS juicepos_account_backups(
-    id BIGSERIAL PRIMARY KEY, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
-    snapshot_json TEXT NOT NULL, reason TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL
-   );
-   CREATE TABLE IF NOT EXISTS juicepos_account_sync_log(
-    id BIGSERIAL PRIMARY KEY, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
-    device_id TEXT NOT NULL, action TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL
-   );
-  `);
+  // Vercel may cold-start several function instances together. Serialize DDL
+  // so PostgreSQL never races two CREATE TABLE IF NOT EXISTS operations.
+  const client=await pool.connect();
+  try{
+   await client.query('SELECT pg_advisory_lock(781234571)');
+   try{
+    await client.query(`
+     CREATE TABLE IF NOT EXISTS juicepos_accounts(
+      id TEXT PRIMARY KEY, identifier TEXT NOT NULL UNIQUE, email TEXT UNIQUE,
+      username TEXT UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+     );
+     CREATE TABLE IF NOT EXISTS juicepos_sessions(
+      token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL, created_at TEXT NOT NULL
+     );
+     CREATE INDEX IF NOT EXISTS juicepos_sessions_account_idx ON juicepos_sessions(account_id);
+     CREATE TABLE IF NOT EXISTS juicepos_account_state(
+      account_id TEXT PRIMARY KEY REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
+      snapshot_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL
+     );
+     CREATE TABLE IF NOT EXISTS juicepos_account_backups(
+      id BIGSERIAL PRIMARY KEY, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
+      snapshot_json TEXT NOT NULL, reason TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL
+     );
+     CREATE TABLE IF NOT EXISTS juicepos_account_sync_log(
+      id BIGSERIAL PRIMARY KEY, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
+      device_id TEXT NOT NULL, action TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL
+     );
+    `);
+   }finally{
+    await client.query('SELECT pg_advisory_unlock(781234571)');
+   }
+  }finally{client.release()}
  }else{
   db.exec(`
    CREATE TABLE IF NOT EXISTS juicepos_accounts(
@@ -62,7 +72,6 @@ async function initAccountSchema({pool,db,usePostgres}){
   `);
  }
 }
-
 function createAccountRouter({pool,db,usePostgres}){
  const router=express.Router();
  const authLimiter=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{ok:false,error:'too_many_attempts'}});
