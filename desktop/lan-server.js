@@ -61,7 +61,14 @@ function startLanServer({app,db,onSnapshotUpdated=()=>{}}){
     const actualPort=server.address().port;
     cfg.port=actualPort;
     try{fs.writeFileSync(cfgFile,JSON.stringify(cfg),{mode:0o600})}catch(error){console.error('Could not save LAN port:',error)}
-    for(const list of Object.values(os.networkInterfaces()))for(const n of list||[])if(n.family==='IPv4'&&!n.internal)addresses.push('http://'+n.address+':'+actualPort);
+    // Some Windows adapters/VM network drivers can make libuv fail while
+    // enumerating interfaces. Never let optional LAN discovery crash startup.
+    try{
+     const interfaces=os.networkInterfaces()||{};
+     for(const list of Object.values(interfaces))for(const n of list||[])if(n.family==='IPv4'&&!n.internal)addresses.push('http://'+n.address+':'+actualPort);
+    }catch(error){
+     console.warn('JuicePOS: network interface discovery unavailable; LAN auto-discovery skipped:',error?.code||error?.message||error);
+    }
     settled=true;
     resolve();
    };
