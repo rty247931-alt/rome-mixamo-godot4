@@ -14,9 +14,13 @@ const {startLanServer}=require('./lan-server');
  const initial={items:[{id:'pc-item',name:'من الكمبيوتر'}],orders:[]};
  db.prepare('INSERT INTO app_state(id,json,updated_at) VALUES(1,?,?)').run(JSON.stringify(initial),Date.now()-5000);
  let notified=0;
+ const originalNetworkInterfaces=os.networkInterfaces;
+ // Simulate the Windows/libuv ERR_SYSTEM_ERROR reported by the user.
+ os.networkInterfaces=()=>{throw Object.assign(new Error('uv_interface_addresses returned Unknown system error 2'),{code:'ERR_SYSTEM_ERROR'})};
  const {server,ready,info}=startLanServer({app:{getPath:()=>dir},db,onSnapshotUpdated:()=>notified++});
  try{
   await ready;
+  os.networkInterfaces=originalNetworkInterfaces;
   assert.notEqual(info.port,port,'server must automatically select another port when configured port is occupied');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'lan-config.json'),'utf8')).port,info.port,'selected port must persist');
   const base='http://127.0.0.1:'+info.port;
@@ -32,8 +36,9 @@ const {startLanServer}=require('./lan-server');
   const desktop={items:[{id:'pc-new',name:'تعديل الكمبيوتر'}],orders:[]};
   db.prepare('UPDATE app_state SET json=?,updated_at=? WHERE id=1').run(JSON.stringify(desktop),Date.now()+2000);
   r=await fetch(base+'/api/v1/snapshot',{headers});body=await r.json();assert.deepEqual(body.snapshot,desktop);assert.equal(body.revision,3);
-  console.log('JuicePOS LAN integration: PASS (occupied-port fallback, auth, PC->APK pull, APK->PC push, conflict protection, desktop changes visible)');
+  console.log('JuicePOS LAN integration: PASS (Windows network-interface failure fallback, occupied-port fallback, auth, PC->APK pull, APK->PC push, conflict protection, desktop changes visible)');
  }finally{
+  os.networkInterfaces=originalNetworkInterfaces;
   await new Promise(resolve=>server.close(resolve));
   await new Promise(resolve=>blocker.close(resolve));
   db.close();fs.rmSync(dir,{recursive:true,force:true});
