@@ -98,7 +98,7 @@ function createAccountRouter({pool,db,usePostgres}){
  };
  async function createAccount(identifier,password){
   const normalized=normalize(identifier);
-  if(normalized.length<3||normalized.length>40||!/^[\\p{L}\\p{N}._-]{3,40}$/u.test(normalized))throw Object.assign(new Error('invalid_username'),{status:400});
+  if(normalized.length<3||normalized.length>40||!/^[\p{L}\p{N}._-]{3,40}$/u.test(normalized))throw Object.assign(new Error('invalid_username'),{status:400});
   const isEmail=normalized.includes('@');
   if(isEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))throw Object.assign(new Error('invalid_email'),{status:400});
   if(!isEmail&&!/^[\p{L}\p{N}._-]{3,40}$/u.test(normalized))throw Object.assign(new Error('invalid_username'),{status:400});
