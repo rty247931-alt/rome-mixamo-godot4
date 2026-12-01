@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express=require('express'),cors=require('cors'),helmet=require('helmet'),rateLimit=require('express-rate-limit'),crypto=require('node:crypto');
 const PORT=Number(process.env.PORT||3000),HOST=process.env.HOST||'0.0.0.0',API_KEY=process.env.JUICEPOS_API_KEY||'';
+const {initAccountSchema,createAccountRouter}=require('./account-auth');
 if(API_KEY.length<32)console.error('JUICEPOS_API_KEY is missing or too short. Protected API routes will reject requests.');
 const usePostgres=!!process.env.DATABASE_URL;
 let db,pool;
@@ -18,6 +19,8 @@ async function initDatabase(){
   db=new Database(file);db.pragma('journal_mode = WAL');db.pragma('foreign_keys = ON');
   db.exec(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));
  }
+ }
+ await initAccountSchema({pool,db,usePostgres});
 }
 const now=()=>new Date().toISOString(),fail=(res,status,error,extra={})=>res.status(status).json({ok:false,error,...extra});
 async function getState(client){
@@ -60,6 +63,7 @@ app.use(async(_req,res,next)=>{try{if(!initPromise)initPromise=initDatabase();aw
 const origins=(process.env.CORS_ORIGINS||'capacitor://localhost,https://localhost,file://').split(',').map(x=>x.trim()).filter(Boolean);
 app.use(cors({origin(origin,cb){if(!origin||origin==='null'||origins.includes('*')||origins.includes(origin))return cb(null,true);return cb(new Error('Origin is not allowed by CORS'))}}));
 app.use(express.json({limit:'10mb',strict:true}));app.use('/api/',rateLimit({windowMs:60000,limit:120,standardHeaders:true,legacyHeaders:false}));
+app.use('/api/v1',createAccountRouter({pool,db,usePostgres}));
 function requireKey(req,res,next){if(API_KEY.length<32)return fail(res,503,'api_key_not_configured');const supplied=(req.get('authorization')||'').replace(/^Bearer\s+/i,'');const a=Buffer.from(supplied),b=Buffer.from(API_KEY);if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'unauthorized');next()}
 app.get('/health',async(_req,res)=>{try{if(usePostgres)await pool.query('SELECT 1');else db.prepare('SELECT 1').get();res.json({ok:true,service:'JuicePOS API',database:usePostgres?'postgres':'sqlite',time:now()})}catch(error){console.error('Health check failed:',error);fail(res,503,'database_unavailable')}});
 app.get('/api/v1/ping',requireKey,(_req,res)=>res.json({ok:true,service:'JuicePOS API',database:usePostgres?'postgres':'sqlite'}));
