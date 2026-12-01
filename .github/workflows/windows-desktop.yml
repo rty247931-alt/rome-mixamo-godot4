@@ -33,3 +33,4 @@ jobs:
           path: desktop/dist/*
           if-no-files-found: error
           retention-days: 14
+# Build refresh marker: latest JuicePOS login changes.
