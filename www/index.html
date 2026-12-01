@@ -64,10 +64,35 @@ const ACCOUNT_API='https://juicepos-cloud-rty247931-9332.vercel.app';
 let accountToken=localStorage.getItem('juicepos_account_token')||'',accountUser=null,accountMode='login',accountRevision=0,accountDirty=false,accountSyncPaused=false,accountSyncTimer=null,accountSyncBusy=false,accountPollTimer=null;
 const accountDeviceId=()=>{let id=localStorage.getItem('juicepos_device_id');if(!id){id='device-'+uid()+'-'+Date.now().toString(36);localStorage.setItem('juicepos_device_id',id)}return id};
 async function accountRequest(path,options={}){const headers={'Content-Type':'application/json','X-Device-Id':accountDeviceId(),...(options.headers||{})};if(accountToken)headers.Authorization='Bearer '+accountToken;const response=await fetch(ACCOUNT_API+path,{...options,headers});let body={};try{body=await response.json()}catch(x){}if(!response.ok){const messages={account_exists:'الحساب موجود بالفعل. سجّل الدخول بدلًا من إنشاء حساب جديد.',invalid_credentials:'بيانات الدخول غير صحيحة.',login_required:'سجّل الدخول أولًا.',session_expired:'انتهت جلسة الحساب. سجّل الدخول مرة أخرى.',weak_password:'كلمة المرور لازم تكون 8 أحرف على الأقل.',invalid_email:'اكتب بريدًا إلكترونيًا صحيحًا أو استخدم اسم مستخدم.',invalid_username:'اسم المستخدم من 3 إلى 40 حرفًا أو رقمًا بدون مسافات.',revision_conflict:'توجد نسخة أحدث محفوظة على السحابة.'};throw new Error(messages[body.error]||body.error||'تعذر الاتصال بالسيرفر ('+response.status+')')}return body}
-function accountHasLocalData(){return (D.orders||[]).length>0||(D.exp||[]).length>0||(D.store?.name&&D.store.name!=='محل العصير')||(D.items||[]).length!==4||(D.categories||[]).length!==5||(D.users||[]).length>1||(D.purchases||[]).length>0}
+function accountHasLocalData(){
+ const base=def();
+ base.sizes=['صغير','وسط','كبير'];base.stockLog=[];base.purchases=[];base.shifts=[];base.cashMoves=[];base.cashDay=null;base.cashHistory=[];base.cashReadings=[];base.promo={enabled:false,name:'',percent:0};
+ base.items.forEach(i=>{i.sizes=[];i.addons=[];i.recipe=i.ing?[{ing:i.ing,q:Number(i.q)||0}]:[];i.sizeRecipes={}});
+ const view=x=>({store:x.store,categories:x.categories,ings:x.ings,items:x.items,sizes:x.sizes,promo:x.promo,orders:x.orders,exp:x.exp,purchases:x.purchases,shifts:x.shifts,cashMoves:x.cashMoves,cashDay:x.cashDay,cashHistory:x.cashHistory,cashReadings:x.cashReadings,users:(x.users||[]).map(u=>({id:u.id,name:u.name,user:u.user,role:u.role,mc:u.mc})),stockLog:x.stockLog,log:x.log});
+ return JSON.stringify(view(D))!==JSON.stringify(view(base));
+}
 async function accountBackupLocal(reason){const data={app:'JuicePOS',version:3,createdAt:new Date().toISOString(),reason:reason||'قبل مزامنة الحساب',data:D};dl('JuicePOS-نسخة-احتياطية-'+Date.now()+'.json',data);if(window.JuicePOSSQLite?.createBackup)try{await window.JuicePOSSQLite.createBackup(JSON.stringify(data),reason||'before-account-sync')}catch(x){console.warn('Local account backup failed',x)}}
 async function accountAdoptRemote(remote){await accountBackupLocal('قبل تنزيل بيانات الحساب السحابي');D=remote.snapshot;me=null;cart={};accountSyncPaused=true;await prep();accountRevision=Number(remote.revision)||0;accountDirty=false;accountSyncPaused=false;toast('تم تحميل بيانات الحساب وحفظ نسخة احتياطية من بيانات هذا الجهاز');}
-async function accountAfterAuth(){accountSyncPaused=true;accountDirty=false;try{const remote=await accountRequest('/api/v1/account/snapshot');if(remote.exists){if(accountHasLocalData()){const useCloud=confirm('هذا الحساب يحتوي على بيانات محفوظة بالفعل. هل تريد تحميلها على هذا الجهاز؟ سيتم إنشاء نسخة احتياطية من بيانات الجهاز أولًا. اضغط إلغاء للاحتفاظ ببيانات الجهاز الحالية.');if(useCloud)await accountAdoptRemote(remote);else{accountRevision=Number(remote.revision)||0;accountDirty=true;accountSyncPaused=true;toast('احتفظنا ببيانات الجهاز. استخدم رفع بيانات الجهاز بعد مراجعتها.')}}else await accountAdoptRemote(remote)}else{accountRevision=0;accountSyncPaused=false;accountDirty=true;await accountPushLocal()} }catch(error){accountSyncPaused=true;toast('تم تسجيل الحساب، لكن تعذرت مزامنة البيانات: '+error.message)}}
+async function accountAfterAuth(){
+ accountSyncPaused=true;accountDirty=false;
+ const previousAccount=localStorage.getItem('juicepos_last_account_id');
+ const accountChanged=!!previousAccount&&previousAccount!==accountUser.id;
+ try{
+  const remote=await accountRequest('/api/v1/account/snapshot');
+  if(remote.exists){
+   if(accountChanged){await accountAdoptRemote(remote)}
+   else if(accountHasLocalData()){
+    const useCloud=confirm('هذا الحساب يحتوي على بيانات محفوظة بالفعل. هل تريد تحميلها على هذا الجهاز؟ سيتم إنشاء نسخة احتياطية من بيانات الجهاز أولًا. اضغط إلغاء للاحتفاظ ببيانات الجهاز الحالية.');
+    if(useCloud)await accountAdoptRemote(remote);
+    else{accountRevision=Number(remote.revision)||0;accountDirty=true;accountSyncPaused=true;toast('احتفظنا ببيانات الجهاز. استخدم رفع بيانات هذا الجهاز بعد مراجعتها.')}
+   }else await accountAdoptRemote(remote);
+  }else{
+   if(accountChanged){await accountBackupLocal('قبل تبديل حساب المحل');D=def();me=null;cart={};await prep()}
+   accountRevision=0;accountSyncPaused=false;accountDirty=true;await accountPushLocal();
+  }
+  localStorage.setItem('juicepos_last_account_id',accountUser.id);
+ }catch(error){accountSyncPaused=true;toast('تم تسجيل الحساب، لكن تعذرت مزامنة البيانات: '+error.message)}
+}
 function accountOwnerUser(){return {id:'owner-'+(accountUser?.id||'local'),name:accountUser?.identifier||'مدير المحل',user:accountUser?.identifier||'owner',role:'admin',cloudOwner:true,mc:false}}
 function staffLogin(){staffLoginMode=true;me=null;render()}
 async function activateAccountOwner(){me=accountOwnerUser();staffLoginMode=false;tab='pos';if(me.role==='admin')await checkClose();const ok=await ensureCashDay();if(!ok){me=null;staffLoginMode=true}}
