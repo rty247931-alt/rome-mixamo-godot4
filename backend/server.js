@@ -58,7 +58,9 @@ async function recordUpload(json,expected,id,timestamp){
 }
 const app=express();app.disable('x-powered-by');app.use(helmet());
 // Serve the JuicePOS web app at / while keeping /api/v1 routes on this same origin.
-app.use(express.static(path.join(__dirname,'public'),{index:'index.html',fallthrough:true}));
+const publicDir=path.join(__dirname,'public');
+app.get('/',(_req,res)=>res.sendFile(path.join(publicDir,'index.html'),error=>{if(error){console.error('JuicePOS home page could not be served:',error);if(!res.headersSent)res.status(503).send('JuicePOS web app is temporarily unavailable')}}));
+app.use(express.static(publicDir,{index:'index.html',fallthrough:true}));
 let initPromise;
 app.use(async(_req,res,next)=>{try{if(!initPromise)initPromise=initDatabase();await initPromise;next()}catch(error){console.error('Database initialization failed:',error);fail(res,503,'database_unavailable')}});
 const origins=(process.env.CORS_ORIGINS||'capacitor://localhost,https://localhost,file://').split(',').map(x=>x.trim()).filter(Boolean);
