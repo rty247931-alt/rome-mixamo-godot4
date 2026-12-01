@@ -80,6 +80,7 @@ async function accountBackupLocal(reason){const data={app:'JuicePOS',version:3,c
 async function accountAdoptRemote(remote){await accountBackupLocal('قبل تنزيل بيانات الحساب السحابي');D=remote.snapshot;me=null;cart={};accountSyncPaused=true;await prep();persistAccountRevision(Number(remote.revision)||0);accountDirty=false;clearAccountPending();accountSyncPaused=false;toast('تم تحميل بيانات الحساب وحفظ نسخة احتياطية من بيانات هذا الجهاز');}
 async function accountAfterAuth(){
  accountSyncPaused=true;
+ localStorage.setItem('juicepos_last_account_id',accountUser.id);
  const pending=readAccountPending(),pendingForAccount=!!(pending&&pending.accountId===accountUser.id);
  try{
   const remote=await accountRequest('/api/v1/account/snapshot'),remoteRevision=Number(remote.revision)||0;
