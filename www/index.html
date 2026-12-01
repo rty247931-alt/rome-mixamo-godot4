@@ -77,7 +77,7 @@ function accountHasLocalData(){
  return JSON.stringify(view(D))!==JSON.stringify(view(base));
 }
 async function accountBackupLocal(reason){const data={app:'JuicePOS',version:3,createdAt:new Date().toISOString(),reason:reason||'قبل مزامنة الحساب',data:D};dl('JuicePOS-نسخة-احتياطية-'+Date.now()+'.json',data);if(window.JuicePOSSQLite?.createBackup)try{await window.JuicePOSSQLite.createBackup(JSON.stringify(data),reason||'before-account-sync')}catch(x){console.warn('Local account backup failed',x)}}
-async function accountAdoptRemote(remote){await accountBackupLocal('قبل تنزيل بيانات المحل السحابي');D=remote.snapshot||def();D.users=[];me=null;cart={};accountSyncPaused=true;await prep();persistAccountRevision(Number(remote.revision)||0);accountDirty=false;clearAccountPending();accountSyncPaused=false;toast('تم تحميل بيانات الحساب وحفظ نسخة احتياطية من بيانات هذا الجهاز');}
+async function accountAdoptRemote(remote){const previous=localStorage.getItem('juicepos_last_account_id');if(previous===accountUser.id)await accountBackupLocal('قبل تنزيل بيانات المحل السحابي');else{D=def();cart={};}D=remote.snapshot||def();D.users=[];me=null;cart={};accountSyncPaused=true;await prep();persistAccountRevision(Number(remote.revision)||0);accountDirty=false;clearAccountPending();accountSyncPaused=false;localStorage.setItem('juicepos_last_account_id',accountUser.id);toast(previous===accountUser.id?'تم تحميل بيانات المحل وحفظ نسخة احتياطية من بيانات الحساب':'تم تحميل بيانات المحل لهذا الحساب دون خلطها ببيانات المستخدم السابق');}
 async function accountAfterAuth(){
  accountSyncPaused=true;
  const pending=readAccountPending(),pendingForAccount=!!(pending&&pending.accountId===accountUser.id);
@@ -85,11 +85,11 @@ async function accountAfterAuth(){
  if(pendingForAccount){
   const base=Number(pending.baseRevision)||0;
   if(revision!==base){accountRevision=revision;accountDirty=true;accountSyncPaused=true;toast('فيه تغييرات محلية غير مرفوعة مع تحديث أحدث على السحابة. احتفظنا بنسختك ولم نستبدلها.');return}
-  accountRevision=base;accountDirty=true;accountSyncPaused=false;await accountPushLocal();return;
+  accountRevision=base;accountDirty=true;accountSyncPaused=false;await accountPushLocal();localStorage.setItem('juicepos_last_account_id',accountUser.id);return;
  }
  if(remote.exists){await accountAdoptRemote(remote);return}
  if(accountUser.role==='owner'||accountUser.role==='manager'){
-  D.users=[];persistAccountRevision(0);accountSyncPaused=false;accountDirty=true;markAccountPending();await accountPushLocal();return;
+  D.users=[];persistAccountRevision(0);accountSyncPaused=false;accountDirty=true;markAccountPending();await accountPushLocal();localStorage.setItem('juicepos_last_account_id',accountUser.id);return;
  }
  throw new Error('بيانات المحل لم تُجهّز بعد. اطلب من المدير فتح المحل أولًا.');
 }
