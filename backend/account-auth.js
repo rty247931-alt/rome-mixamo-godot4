@@ -186,6 +186,7 @@ function createAccountRouter({pool,db,usePostgres}){
   const s=JSON.parse(JSON.stringify(snapshot||{}));
   s.users=[];
   s.orders=(Array.isArray(s.orders)?s.orders:[]).filter(x=>x&&String(x.u)===accountId);
+  if(s.cashDay){const ownToday=s.orders.filter(x=>x.day&&x.day===s.cashDay.date);s.cashDay={date:s.cashDay.date,opening:0,sales:ownToday.reduce((n,x)=>n+(Number(x.cashReceived??x.paid??0)||0),0),startedAt:s.cashDay.startedAt||0,startedBy:'',lastReading:null,lastReadingAt:null};}
   s.cashReadings=(Array.isArray(s.cashReadings)?s.cashReadings:[]).filter(x=>x&&String(x.userId)===accountId);
   s.log=(Array.isArray(s.log)?s.log:[]).filter(x=>x&&String(x.i)===accountId);
   for(const k of ['exp','sum','purchases','shifts','cashMoves','cashHistory','stockLog'])s[k]=[];
