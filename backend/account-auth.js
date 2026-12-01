@@ -138,7 +138,7 @@ function createAccountRouter({pool,db,usePostgres}){
   for(const u of (snapshot?.users||[])){
    const username=normalize(u?.user||'');
    if(!u?.salt||!u?.h||!username||username==='admin'||!(/^[\p{L}\p{N}._-]{3,40}$/u.test(username)))continue;
-   const exists=usePostgres?(await pool.query('SELECT id FROM juicepos_accounts WHERE identifier=$1',[username])).rows[0]:db.prepare('SELECT id FROM juicepos_accounts WHERE identifier=?').get(username);if(exists)continue;
+   const exists=usePostgres?(await pool.query('SELECT id FROM juicepos_accounts WHERE identifier=$1 OR username=$1 OR id=$1',[username])).rows[0]:db.prepare('SELECT id FROM juicepos_accounts WHERE identifier=? OR username=? OR id=?').get(username,username,username);if(exists)continue;
    const role=u.role==='admin'?'manager':'staff',id=String(u.id||crypto.randomUUID()),salt=crypto.randomBytes(16).toString('hex'),hash=crypto.randomBytes(64).toString('hex'),displayName=String(u.name||username).slice(0,80);
    if(usePostgres)await pool.query('INSERT INTO juicepos_accounts(id,identifier,username,password_salt,password_hash,created_at,role,shop_id,display_name,legacy_salt,legacy_hash) VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[id,username,salt,hash,now(),role,shopId,displayName,String(u.salt),String(u.h)]);
    else db.prepare('INSERT INTO juicepos_accounts(id,identifier,username,password_salt,password_hash,created_at,role,shop_id,display_name,legacy_salt,legacy_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,username,username,salt,hash,now(),role,shopId,displayName,String(u.salt),String(u.h));
@@ -187,7 +187,7 @@ function createAccountRouter({pool,db,usePostgres}){
   s.orders=(Array.isArray(s.orders)?s.orders:[]).filter(x=>x&&String(x.u)===accountId);
   s.cashReadings=(Array.isArray(s.cashReadings)?s.cashReadings:[]).filter(x=>x&&String(x.userId)===accountId);
   s.log=(Array.isArray(s.log)?s.log:[]).filter(x=>x&&String(x.i)===accountId);
-  for(const k of ['exp','sum','purchases','shifts','cashMoves','cashHistory'])s[k]=[];
+  for(const k of ['exp','sum','purchases','shifts','cashMoves','cashHistory','stockLog'])s[k]=[];
   return s;
  };
  const mergeStaffSnapshot=(current,incoming,accountId)=>{
