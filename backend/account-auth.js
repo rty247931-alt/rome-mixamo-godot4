@@ -98,7 +98,7 @@ function createAccountRouter({pool,db,usePostgres}){
  };
  async function createAccount(identifier,password){
   const normalized=normalize(identifier);
-  if(normalized!=='abdo')throw Object.assign(new Error('invalid_username'),{status:400});
+  if(normalized.length<3||normalized.length>40||!/^[\\p{L}\\p{N}._-]{3,40}$/u.test(normalized))throw Object.assign(new Error('invalid_username'),{status:400});
   const isEmail=normalized.includes('@');
   if(isEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))throw Object.assign(new Error('invalid_email'),{status:400});
   if(!isEmail&&!/^[\p{L}\p{N}._-]{3,40}$/u.test(normalized))throw Object.assign(new Error('invalid_username'),{status:400});
@@ -116,6 +116,7 @@ function createAccountRouter({pool,db,usePostgres}){
     if(existing.rowCount){await client.query('ROLLBACK');throw Object.assign(new Error('account_exists'),{status:409})}
     const count=Number((await client.query('SELECT COUNT(*) AS n FROM juicepos_accounts')).rows[0].n);
     if(count>0){await client.query('ROLLBACK');throw Object.assign(new Error('owner_already_exists'),{status:409})}
+    if(normalized!=='abdo'){await client.query('ROLLBACK');throw Object.assign(new Error('invalid_username'),{status:400})}
     await client.query('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at,role) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,normalized,isEmail?normalized:null,'abdo',salt,passwordHash,createdAt,'owner']);
     if(count===0){
      const legacy=await client.query('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1');
@@ -134,6 +135,7 @@ function createAccountRouter({pool,db,usePostgres}){
     if(db.prepare('SELECT id FROM juicepos_accounts WHERE identifier=?').get(normalized))throw Object.assign(new Error('account_exists'),{status:409});
     const count=db.prepare('SELECT COUNT(*) AS n FROM juicepos_accounts').get().n;
     if(count>0)throw Object.assign(new Error('owner_already_exists'),{status:409});
+    if(normalized!=='abdo')throw Object.assign(new Error('invalid_username'),{status:400});
     db.prepare('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at,role) VALUES(?,?,?,?,?,?,?,?)').run(id,normalized,isEmail?normalized:null,'abdo',salt,passwordHash,createdAt,'owner');
     if(count===0){
      const legacy=db.prepare('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1').get();
