@@ -21,7 +21,7 @@ async function initAccountSchema({pool,db,usePostgres}){
      CREATE TABLE IF NOT EXISTS juicepos_accounts(
       id TEXT PRIMARY KEY, identifier TEXT NOT NULL UNIQUE, email TEXT UNIQUE,
       username TEXT UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff'
      );
      CREATE TABLE IF NOT EXISTS juicepos_sessions(
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
@@ -41,6 +41,13 @@ async function initAccountSchema({pool,db,usePostgres}){
       device_id TEXT NOT NULL, action TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL
      );
     `);
+    await client.query("ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'staff'");
+    const rows=(await client.query('SELECT id FROM juicepos_accounts ORDER BY created_at ASC,id ASC')).rows;
+    if(rows.length){
+     await client.query("UPDATE juicepos_accounts SET username=NULL WHERE username='abdo' AND id<>$1",[rows[0].id]);
+     await client.query("UPDATE juicepos_accounts SET role='staff' WHERE id<>$1",[rows[0].id]);
+     await client.query("UPDATE juicepos_accounts SET role='owner',username='abdo' WHERE id=$1",[rows[0].id]);
+    }
    }finally{
     await client.query('SELECT pg_advisory_unlock(781234571)');
    }
@@ -70,6 +77,16 @@ async function initAccountSchema({pool,db,usePostgres}){
     device_id TEXT NOT NULL, action TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL
    );
   `);
+  const columns=db.pragma('table_info(juicepos_accounts)');
+  if(!columns.some(column=>column.name==='role'))db.exec("ALTER TABLE juicepos_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'staff'");
+  const rows=db.prepare('SELECT id FROM juicepos_accounts ORDER BY created_at ASC,id ASC').all();
+  if(rows.length){
+   const migrate=db.transaction(()=>{
+    db.prepare("UPDATE juicepos_accounts SET username=NULL WHERE username='abdo' AND id<>?").run(rows[0].id);
+    db.prepare("UPDATE juicepos_accounts SET role='staff' WHERE id<>?").run(rows[0].id);
+    db.prepare("UPDATE juicepos_accounts SET role='owner',username='abdo' WHERE id=?").run(rows[0].id);
+   });migrate();
+  }
  }
 }
 function createAccountRouter({pool,db,usePostgres}){
@@ -98,7 +115,8 @@ function createAccountRouter({pool,db,usePostgres}){
     const existing=await client.query('SELECT id FROM juicepos_accounts WHERE identifier=$1',[normalized]);
     if(existing.rowCount){await client.query('ROLLBACK');throw Object.assign(new Error('account_exists'),{status:409})}
     const count=Number((await client.query('SELECT COUNT(*) AS n FROM juicepos_accounts')).rows[0].n);
-    await client.query('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,normalized,isEmail?normalized:null,isEmail?null:normalized,salt,passwordHash,createdAt]);
+    if(count>0){await client.query('ROLLBACK');throw Object.assign(new Error('owner_already_exists'),{status:409})}
+    await client.query('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at,role) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,normalized,isEmail?normalized:null,'abdo',salt,passwordHash,createdAt,'owner']);
     if(count===0){
      const legacy=await client.query('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1');
      if(legacy.rowCount){
@@ -115,7 +133,8 @@ function createAccountRouter({pool,db,usePostgres}){
    const tx=db.transaction(()=>{
     if(db.prepare('SELECT id FROM juicepos_accounts WHERE identifier=?').get(normalized))throw Object.assign(new Error('account_exists'),{status:409});
     const count=db.prepare('SELECT COUNT(*) AS n FROM juicepos_accounts').get().n;
-    db.prepare('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at) VALUES(?,?,?,?,?,?,?)').run(id,normalized,isEmail?normalized:null,isEmail?null:normalized,salt,passwordHash,createdAt);
+    if(count>0)throw Object.assign(new Error('owner_already_exists'),{status:409});
+    db.prepare('INSERT INTO juicepos_accounts(id,identifier,email,username,password_salt,password_hash,created_at,role) VALUES(?,?,?,?,?,?,?,?)').run(id,normalized,isEmail?normalized:null,'abdo',salt,passwordHash,createdAt,'owner');
     if(count===0){
      const legacy=db.prepare('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1').get();
      if(legacy){db.prepare('INSERT INTO juicepos_account_state(account_id,snapshot_json,revision,updated_at) VALUES(?,?,?,?)').run(id,legacy.snapshot_json,legacy.revision||1,legacy.updated_at||createdAt);migratedLegacy=true}
@@ -125,12 +144,12 @@ function createAccountRouter({pool,db,usePostgres}){
    });
    tx();
   }
-  return{token,migratedLegacy,user:{id,identifier:normalized,email:isEmail?normalized:null,username:isEmail?null:normalized,createdAt}};
+  return{token,migratedLegacy,user:{id,identifier:normalized,email:isEmail?normalized:null,username:'abdo',displayName:'Abdo',role:'owner',createdAt}};
  }
  async function findAccount(identifier){
   const normalized=normalize(identifier);
-  if(usePostgres){const r=await pool.query('SELECT id,identifier,email,username,password_salt,password_hash,created_at FROM juicepos_accounts WHERE identifier=$1',[normalized]);return r.rows[0]||null}
-  return db.prepare('SELECT id,identifier,email,username,password_salt,password_hash,created_at FROM juicepos_accounts WHERE identifier=?').get(normalized)||null;
+  if(usePostgres){const r=await pool.query('SELECT id,identifier,email,username,password_salt,password_hash,created_at,role FROM juicepos_accounts WHERE identifier=$1 OR email=$1 OR username=$1',[normalized]);return r.rows[0]||null}
+  return db.prepare('SELECT id,identifier,email,username,password_salt,password_hash,created_at,role FROM juicepos_accounts WHERE identifier=? OR email=? OR username=?').get(normalized,normalized,normalized)||null;
  }
  async function saveSession(accountId){
   const token=crypto.randomBytes(32).toString('base64url'),tokenHash=sha(token),createdAt=now(),expiresAt=new Date(Date.now()+SESSION_DAYS*86400000).toISOString();
@@ -140,8 +159,8 @@ function createAccountRouter({pool,db,usePostgres}){
  }
  async function findSession(token){
   const tokenHash=sha(token),at=now();
-  if(usePostgres){const r=await pool.query('SELECT a.id,a.identifier,a.email,a.username,a.created_at FROM juicepos_sessions s JOIN juicepos_accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>$2',[tokenHash,at]);return r.rows[0]||null}
-  return db.prepare('SELECT a.id,a.identifier,a.email,a.username,a.created_at FROM juicepos_sessions s JOIN juicepos_accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>?').get(tokenHash,at)||null;
+  if(usePostgres){const r=await pool.query('SELECT a.id,a.identifier,a.email,a.username,a.created_at,a.role FROM juicepos_sessions s JOIN juicepos_accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>$2',[tokenHash,at]);return r.rows[0]||null}
+  return db.prepare('SELECT a.id,a.identifier,a.email,a.username,a.created_at,a.role FROM juicepos_sessions s JOIN juicepos_accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>?').get(tokenHash,at)||null;
  }
  const requireAccount=async(req,res,next)=>{
   try{
@@ -149,6 +168,7 @@ function createAccountRouter({pool,db,usePostgres}){
    if(!token||token.length>200)return fail(res,401,'login_required');
    const account=await findSession(token);
    if(!account)return fail(res,401,'session_expired');
+   if(account.role!=='owner')return fail(res,403,'account_not_owner');
    req.account=account;req.accountTokenHash=sha(token);next();
   }catch(error){console.error('Account session lookup failed:',error);fail(res,503,'auth_unavailable')}
  };
@@ -156,6 +176,7 @@ function createAccountRouter({pool,db,usePostgres}){
   if(usePostgres){const r=await pool.query('SELECT snapshot_json,revision,updated_at FROM juicepos_account_state WHERE account_id=$1',[accountId]);return r.rows[0]||null}
   return db.prepare('SELECT snapshot_json,revision,updated_at FROM juicepos_account_state WHERE account_id=?').get(accountId)||null;
  }
+ router.get('/auth/registration-status',async(_req,res)=>{try{const count=usePostgres?Number((await pool.query('SELECT COUNT(*) AS n FROM juicepos_accounts')).rows[0].n):db.prepare('SELECT COUNT(*) AS n FROM juicepos_accounts').get().n;res.json({ok:true,canRegister:count===0})}catch(error){console.error('Registration status failed:',error);fail(res,503,'auth_unavailable')}});
  router.post('/auth/register',authLimiter,async(req,res)=>{
   try{
    const {identifier,password}=req.body||{};
@@ -173,10 +194,11 @@ function createAccountRouter({pool,db,usePostgres}){
    const a=Buffer.from(candidate,'hex'),b=Buffer.from(account.password_hash,'hex');
    if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'invalid_credentials');
    const token=await saveSession(account.id);
-   res.json({ok:true,token,user:{id:account.id,identifier:account.identifier,email:account.email,username:account.username,createdAt:account.created_at}});
+   if(account.role!=='owner')return fail(res,403,'account_not_owner');
+   res.json({ok:true,token,user:{id:account.id,identifier:account.identifier,email:account.email,username:account.username,displayName:'Abdo',role:account.role,createdAt:account.created_at}});
   }catch(error){console.error('Account login failed:',error);fail(res,500,'login_failed')}
  });
- router.get('/auth/me',requireAccount,(req,res)=>res.json({ok:true,user:{id:req.account.id,identifier:req.account.identifier,email:req.account.email,username:req.account.username,createdAt:req.account.created_at}}));
+ router.get('/auth/me',requireAccount,(req,res)=>res.json({ok:true,user:{id:req.account.id,identifier:req.account.identifier,email:req.account.email,username:req.account.username,displayName:'Abdo',role:req.account.role,createdAt:req.account.created_at}}));
  router.post('/auth/logout',requireAccount,async(req,res)=>{
   try{
    if(usePostgres)await pool.query('DELETE FROM juicepos_sessions WHERE token_hash=$1',[req.accountTokenHash]);
