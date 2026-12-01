@@ -3,15 +3,41 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, juicepos-backend ]
-    paths: [ 'www/**', 'android/**', 'docs/**', 'package.json', 'capacitor.config.json', '.github/workflows/android-debug.yml' ]
+    paths: [ 'www/**', 'android/**', 'backend/**', 'docs/**', 'scripts/**', 'package.json', 'capacitor.config.json', '.github/workflows/android-debug.yml' ]
 permissions:
   contents: read
 jobs:
-  build-debug:
+  backend-smoke-test:
     runs-on: ubuntu-24.04
     env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      JUICEPOS_API_KEY: juicepos-ci-test-secret-key-32-characters-minimum
+      DB_PATH: /tmp/juicepos-ci.db
+      PORT: 3010
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install backend dependencies
+        run: npm install --prefix backend --no-audit --no-fund
+      - name: Check backend syntax
+        run: node --check backend/server.js
+      - name: Test API, SQLite persistence, and revision conflict protection
+        shell: bash
+        run: |
+          node backend/server.js > /tmp/juicepos-backend.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3010/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3010/api/v1/ping -H "Authorization: Bearer $JUICEPOS_API_KEY"
+          curl -fsS -X PUT http://127.0.0.1:3010/api/v1/snapshot -H "Authorization: Bearer $JUICEPOS_API_KEY" -H "Content-Type: application/json" --data '{"expectedRevision":0,"deviceId":"ci-device","snapshot":{"items":[],"orders":[]}}'
+          curl -fsS http://127.0.0.1:3010/api/v1/snapshot -H "Authorization: Bearer $JUICEPOS_API_KEY" | grep -q '"revision":1'
+          CODE=$(curl -sS -o /tmp/juicepos-conflict.json -w '%{http_code}' -X PUT http://127.0.0.1:3010/api/v1/snapshot -H "Authorization: Bearer $JUICEPOS_API_KEY" -H "Content-Type: application/json" --data '{"expectedRevision":0,"deviceId":"ci-device-2","snapshot":{"items":[]}}')
+          test "$CODE" = "409"
+  build-android:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,6 +45,9 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - name: Configure Android SDK
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
