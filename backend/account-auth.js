@@ -17,7 +17,7 @@ async function initAccountSchema({pool,db,usePostgres}){
   try{
    await client.query('SELECT pg_advisory_lock(781234571)');
    try{
-    await client.query(\`
+    await client.query(`
      CREATE TABLE IF NOT EXISTS juicepos_accounts(
       id TEXT PRIMARY KEY, identifier TEXT NOT NULL UNIQUE, email TEXT UNIQUE,
       username TEXT UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL,
@@ -45,7 +45,7 @@ async function initAccountSchema({pool,db,usePostgres}){
       shop_id TEXT PRIMARY KEY REFERENCES juicepos_shops(id),
       snapshot_json TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,updated_at TEXT NOT NULL
      );
-    \`);
+    `);
     await client.query("ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'staff'");
     await client.query("ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS shop_id TEXT");
     await client.query("ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS display_name TEXT");
@@ -82,7 +82,7 @@ async function initAccountSchema({pool,db,usePostgres}){
    }finally{await client.query('SELECT pg_advisory_unlock(781234571)')}
   }finally{client.release()}
  }else{
-  db.exec(\`
+  db.exec(`
    CREATE TABLE IF NOT EXISTS juicepos_accounts(
     id TEXT PRIMARY KEY,identifier TEXT NOT NULL UNIQUE,email TEXT UNIQUE,username TEXT UNIQUE,
     password_salt TEXT NOT NULL,password_hash TEXT NOT NULL,created_at TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'staff',legacy_salt TEXT,legacy_hash TEXT
@@ -97,7 +97,7 @@ async function initAccountSchema({pool,db,usePostgres}){
    CREATE TABLE IF NOT EXISTS juicepos_account_sync_log(id INTEGER PRIMARY KEY AUTOINCREMENT,account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,device_id TEXT NOT NULL,action TEXT NOT NULL,revision INTEGER NOT NULL,created_at TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS juicepos_shops(id TEXT PRIMARY KEY,name TEXT NOT NULL,created_at TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS juicepos_shop_state(shop_id TEXT PRIMARY KEY REFERENCES juicepos_shops(id),snapshot_json TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,updated_at TEXT NOT NULL);
-  \`);
+  `);
   const cols=db.pragma('table_info(juicepos_accounts)');
   if(!cols.some(x=>x.name==='role')){db.exec("ALTER TABLE juicepos_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'staff'");const first=db.prepare('SELECT id FROM juicepos_accounts ORDER BY created_at ASC,id ASC LIMIT 1').get();if(first)db.prepare("UPDATE juicepos_accounts SET role='owner' WHERE id=?").run(first.id)}
   if(!cols.some(x=>x.name==='shop_id'))db.exec('ALTER TABLE juicepos_accounts ADD COLUMN shop_id TEXT');
