@@ -33,5 +33,8 @@ async function waitReady(){for(let i=0;i<60;i++){if(child.exitCode!==null)throw 
   r=await request('/api/v1/backups');if(r.status!==200||r.body.backups?.length!==1)throw new Error('Backup listing failed');
   console.log('JuicePOS cloud backend smoke test: PASS (health, API-key auth, SQLite ping, upload, download, revision conflict, backups)');
  }catch(e){console.error('JuicePOS cloud backend smoke test: FAIL',e);console.error(logs);process.exitCode=1}
- finally{child.kill('SIGTERM');await new Promise(r=>child.once('exit',r));fs.rmSync(dir,{recursive:true,force:true})}
+ finally{
+  if(child.exitCode===null){child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve))}
+  fs.rmSync(dir,{recursive:true,force:true});
+ }
 })();
