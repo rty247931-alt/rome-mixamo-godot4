@@ -21,7 +21,7 @@ async function initAccountSchema({pool,db,usePostgres}){
      CREATE TABLE IF NOT EXISTS juicepos_accounts(
       id TEXT PRIMARY KEY, identifier TEXT NOT NULL UNIQUE, email TEXT UNIQUE,
       username TEXT UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff'
+      created_at TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff',legacy_salt TEXT,legacy_hash TEXT
      );
      CREATE TABLE IF NOT EXISTS juicepos_sessions(
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
@@ -49,6 +49,8 @@ async function initAccountSchema({pool,db,usePostgres}){
     await client.query("ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'staff'");
     await client.query("ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS shop_id TEXT");
     await client.query("ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS display_name TEXT");
+    await client.query('ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS legacy_salt TEXT');
+    await client.query('ALTER TABLE juicepos_accounts ADD COLUMN IF NOT EXISTS legacy_hash TEXT');
     const rows=(await client.query('SELECT id,role,shop_id,display_name,created_at FROM juicepos_accounts ORDER BY created_at ASC,id ASC')).rows;
     if(rows.length){
      const shopId=rows.find(x=>x.shop_id)?.shop_id||crypto.randomUUID();
@@ -72,7 +74,7 @@ async function initAccountSchema({pool,db,usePostgres}){
   db.exec(\`
    CREATE TABLE IF NOT EXISTS juicepos_accounts(
     id TEXT PRIMARY KEY,identifier TEXT NOT NULL UNIQUE,email TEXT UNIQUE,username TEXT UNIQUE,
-    password_salt TEXT NOT NULL,password_hash TEXT NOT NULL,created_at TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'staff'
+    password_salt TEXT NOT NULL,password_hash TEXT NOT NULL,created_at TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'staff',legacy_salt TEXT,legacy_hash TEXT
    );
    CREATE TABLE IF NOT EXISTS juicepos_sessions(
     token_hash TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES juicepos_accounts(id) ON DELETE CASCADE,
@@ -89,6 +91,8 @@ async function initAccountSchema({pool,db,usePostgres}){
   if(!cols.some(x=>x.name==='role')){db.exec("ALTER TABLE juicepos_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'staff'");const first=db.prepare('SELECT id FROM juicepos_accounts ORDER BY created_at ASC,id ASC LIMIT 1').get();if(first)db.prepare("UPDATE juicepos_accounts SET role='owner' WHERE id=?").run(first.id)}
   if(!cols.some(x=>x.name==='shop_id'))db.exec('ALTER TABLE juicepos_accounts ADD COLUMN shop_id TEXT');
   if(!cols.some(x=>x.name==='display_name'))db.exec('ALTER TABLE juicepos_accounts ADD COLUMN display_name TEXT');
+  if(!cols.some(x=>x.name==='legacy_salt'))db.exec('ALTER TABLE juicepos_accounts ADD COLUMN legacy_salt TEXT');
+  if(!cols.some(x=>x.name==='legacy_hash'))db.exec('ALTER TABLE juicepos_accounts ADD COLUMN legacy_hash TEXT');
   const rows=db.prepare('SELECT id,role,shop_id,display_name,created_at FROM juicepos_accounts ORDER BY created_at ASC,id ASC').all();
   if(rows.length){
    const shopId=rows.find(x=>x.shop_id)?.shop_id||crypto.randomUUID(),at=now();
@@ -99,6 +103,17 @@ async function initAccountSchema({pool,db,usePostgres}){
    if(!state){
     const legacy=db.prepare('SELECT snapshot_json,revision,updated_at FROM juicepos_account_state WHERE account_id=?').get(rows[0].id)||db.prepare('SELECT snapshot_json,revision,updated_at FROM app_state WHERE id=1').get();
     if(legacy)db.prepare('INSERT OR IGNORE INTO juicepos_shop_state(shop_id,snapshot_json,revision,updated_at) VALUES(?,?,?,?)').run(shopId,legacy.snapshot_json,Number(legacy.revision)||1,legacy.updated_at||at);
+   }
+   const shopState=db.prepare('SELECT snapshot_json FROM juicepos_shop_state WHERE shop_id=?').get(shopId);
+   if(shopState){
+    let oldUsers=[];try{oldUsers=JSON.parse(shopState.snapshot_json).users||[]}catch{}
+    for(const u of oldUsers){
+     const username=normalize(u?.user||'');
+     if(!u?.salt||!u?.h||!username||username==='admin'||!(/^[\\p{L}\\p{N}._-]{3,40}$/u.test(username)))continue;
+     if(db.prepare('SELECT id FROM juicepos_accounts WHERE identifier=?').get(username))continue;
+     const role=u.role==='admin'?'manager':'staff',id=String(u.id||crypto.randomUUID()),salt=crypto.randomBytes(16).toString('hex'),hash=crypto.randomBytes(64).toString('hex');
+     try{db.prepare('INSERT INTO juicepos_accounts(id,identifier,username,password_salt,password_hash,created_at,role,shop_id,display_name,legacy_salt,legacy_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,username,username,salt,hash,now(),role,shopId,String(u.name||username).slice(0,80),String(u.salt),String(u.h))}catch(error){if(!String(error.code||'').includes('CONSTRAINT'))throw error}
+    }
    }
   }
  }
@@ -124,7 +139,7 @@ function createAccountRouter({pool,db,usePostgres}){
  }
  async function findAccount(identifier){
   const n=normalize(identifier);
-  return queryOne('SELECT id,identifier,email,username,password_salt,password_hash,created_at,role,shop_id,display_name FROM juicepos_accounts WHERE identifier=$1 OR email=$1 OR username=$1',[n]);
+  return queryOne('SELECT id,identifier,email,username,password_salt,password_hash,created_at,role,shop_id,display_name,legacy_salt,legacy_hash FROM juicepos_accounts WHERE identifier=$1 OR email=$1 OR username=$1',[n]);
  }
  async function saveSession(accountId){
   const token=crypto.randomBytes(32).toString('base64url'),tokenHash=sha(token),createdAt=now(),expiresAt=new Date(Date.now()+SESSION_DAYS*86400000).toISOString();
@@ -186,8 +201,20 @@ function createAccountRouter({pool,db,usePostgres}){
    const {identifier,password,expectedRole}=req.body||{};
    if(typeof identifier!=='string'||typeof password!=='string')return fail(res,400,'missing_credentials');
    const account=await findAccount(identifier);if(!account)return fail(res,401,'invalid_credentials');
-   const candidate=(await scrypt(password,account.password_salt,64)).toString('hex'),a=Buffer.from(candidate,'hex'),b=Buffer.from(account.password_hash,'hex');
-   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'invalid_credentials');
+   let verified=false;
+   if(account.legacy_salt&&account.legacy_hash){
+    const normalizedPassword=String(password).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    const legacy=crypto.createHash('sha256').update(account.legacy_salt+':'+normalizedPassword).digest('hex');
+    if(legacy===account.legacy_hash)verified=true;
+    else if(account.legacy_hash.startsWith('w')){let h=5381;for(const c of account.legacy_salt+':'+normalizedPassword)h=(h*33^c.charCodeAt(0))>>>0;verified='w'+h===account.legacy_hash}
+   }
+   if(!verified){const candidate=(await scrypt(password,account.password_salt,64)).toString('hex'),a=Buffer.from(candidate,'hex'),b=Buffer.from(account.password_hash,'hex');verified=a.length===b.length&&crypto.timingSafeEqual(a,b)}
+   if(!verified)return fail(res,401,'invalid_credentials');
+   if(account.legacy_salt&&account.legacy_hash){
+    const salt=crypto.randomBytes(16).toString('hex'),hash=(await scrypt(password,salt,64)).toString('hex');
+    if(usePostgres)await pool.query('UPDATE juicepos_accounts SET password_salt=$1,password_hash=$2,legacy_salt=NULL,legacy_hash=NULL WHERE id=$3',[salt,hash,account.id]);
+    else db.prepare('UPDATE juicepos_accounts SET password_salt=?,password_hash=?,legacy_salt=NULL,legacy_hash=NULL WHERE id=?').run(salt,hash,account.id);
+   }
    if(expectedRole==='manager'&&!isManager(account.role))return fail(res,403,'wrong_account_type');
    if(expectedRole==='staff'&&account.role!=='staff')return fail(res,403,'wrong_account_type');
    if(!['manager','staff'].includes(expectedRole))return fail(res,400,'account_type_required');
@@ -205,8 +232,8 @@ function createAccountRouter({pool,db,usePostgres}){
    const candidate=(await scrypt(currentPassword,row.password_salt,64)).toString('hex'),a=Buffer.from(candidate,'hex'),b=Buffer.from(row.password_hash,'hex');
    if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,'invalid_credentials');
    const salt=crypto.randomBytes(16).toString('hex'),hash=(await scrypt(newPassword,salt,64)).toString('hex');
-   if(usePostgres)await pool.query('UPDATE juicepos_accounts SET password_salt=$1,password_hash=$2 WHERE id=$3',[salt,hash,req.account.id]);
-   else db.prepare('UPDATE juicepos_accounts SET password_salt=?,password_hash=? WHERE id=?').run(salt,hash,req.account.id);
+   if(usePostgres)await pool.query('UPDATE juicepos_accounts SET password_salt=$1,password_hash=$2,legacy_salt=NULL,legacy_hash=NULL WHERE id=$3',[salt,hash,req.account.id]);
+   else db.prepare('UPDATE juicepos_accounts SET password_salt=?,password_hash=?,legacy_salt=NULL,legacy_hash=NULL WHERE id=?').run(salt,hash,req.account.id);
    res.json({ok:true});
   }catch(error){console.error(error);fail(res,500,'password_update_failed')}
  });
