@@ -57,10 +57,6 @@ async function recordUpload(json,expected,id,timestamp){
  return result;
 }
 const app=express();app.disable('x-powered-by');app.use(helmet());
-// Serve the JuicePOS web app at / while keeping /api/v1 routes on this same origin.
-const publicDir=path.join(__dirname,'public');
-app.get('/',(_req,res)=>res.redirect(302,'/index.html'));
-app.use(express.static(publicDir,{index:'index.html',fallthrough:true}));
 let initPromise;
 app.use(async(_req,res,next)=>{try{if(!initPromise)initPromise=initDatabase();await initPromise;next()}catch(error){console.error('Database initialization failed:',error);fail(res,503,'database_unavailable')}});
 const origins=(process.env.CORS_ORIGINS||'capacitor://localhost,https://localhost,file://').split(',').map(x=>x.trim()).filter(Boolean);
