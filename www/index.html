@@ -21,7 +21,7 @@ main{padding:26px 30px;max-width:1180px;width:100%}.pt{margin:0 0 18px;font-size
 .pos{display:grid;grid-template-columns:1fr 370px;gap:18px;align-items:start}.pos-tools{display:flex;gap:10px;margin-bottom:12px}.pos-tools input{min-width:0}.ln{gap:6px}.ln .line-info{min-width:0;flex:1}.ln .line-info strong{display:block}.ln .line-actions{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}.ln .qty-input{width:58px;padding:6px 4px;text-align:center}.q.remove{color:var(--dg);border-color:var(--dg)}.pos aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .it{background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:16px 10px;cursor:pointer;display:flex;flex-direction:column;gap:8px;align-items:center;box-shadow:var(--sh);position:relative}
-.it:hover{border-color:var(--ac)}.it.off{opacity:.45}.it img{width:76px;height:76px;object-fit:cover;border-radius:14px}.photo{width:38px;height:38px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-inline-end:7px}.it .pr{background:var(--tn);color:var(--ac);border-radius:20px;padding:2px 12px;font-weight:700}
+.it:hover{border-color:var(--ac)}.it.off{opacity:.45}.it img{width:84px;height:84px;object-fit:contain;border-radius:14px;background:transparent;filter:drop-shadow(0 5px 8px rgba(7,20,35,.16))}.photo{width:38px;height:38px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-inline-end:7px}.it .pr{background:var(--tn);color:var(--ac);border-radius:20px;padding:2px 12px;font-weight:700}
 .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:22px;font-weight:700;background:hsl(var(--h) 55% 88%);color:hsl(var(--h) 55% 28%)}
 [data-t=dark] .ic{background:hsl(var(--h) 35% 22%);color:hsl(var(--h) 70% 75%)}
 .ln{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--ln)}.cart-group{border:1px solid var(--ln);border-radius:12px;padding:9px;margin:9px 0}.cart-group-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}.edit-compact{padding:3px 8px;margin-top:3px}.line-total{white-space:nowrap;color:var(--ac);font-size:13px}.add-size{width:100%;margin-top:6px}.promo-note{background:var(--tn);color:var(--ac);border-radius:8px;padding:7px 10px;font-size:13px;margin-top:10px}.ln span{flex:1}
@@ -250,10 +250,54 @@ return `<div class="st"><div class="card"><span class="mu">مبيعات اليو
 V.me=()=>empPage(me);
 V.items=()=>`<div class="card"><h3>إضافة صنف جديد</h3><div class="row"><div><label>اسم الصنف</label><input id="in" placeholder="مثلاً: عصير مانجا"></div><div><label>السعر العادي (لو بدون أحجام)</label><input id="ip" type="number" min="0" step="0.01" placeholder="اكتب السعر"></div></div><div class="card" style="background:var(--bg);box-shadow:none"><h3>أسعار الأحجام لهذا الصنف (اختياري)</h3><p class="mu">اختار الأحجام المناسبة للصنف، واكتب سعر كل حجم. تقدر تضيف أسماء الأحجام من صفحة الإعدادات.</p>${D.sizes.map((z,k)=>`<div class="row" style="align-items:center"><label style="display:flex;align-items:center;gap:8px;min-width:110px;margin:0;color:var(--ink)"><input type="checkbox" id="szc${k}" style="width:auto"> ${e(z)}</label><div><input id="szp${k}" type="number" min="0" step="0.01" placeholder="سعر ${e(z)}"></div></div>`).join('')||'<p class="mu">لم تضف أحجامًا بعد. يمكنك إضافة الأحجام من الإعدادات.</p>'}</div><div class="row"><div><label>صورة الصنف (اختياري)</label><input id="iphoto" type="file" accept="image/*"></div></div><button class="btn" onclick="addItem()">إضافة الصنف</button><p class="mu">اختيار الأحجام اختياري. لو لم تختار أي حجم، سيُباع الصنف بالسعر العادي المكتوب بالأعلى.</p></div>
 <div class="card"><h3>الأصناف الحالية (${D.items.length})</h3><table><tr><th>الصنف</th><th>الأسعار والأحجام</th><th>إجراءات</th></tr>${D.items.map(i=>{return `<tr><td>${i.photo?`<img class="photo" src="${i.photo}" alt="">`:''}${e(i.name)}</td><td>${i.sizes?.length?i.sizes.map(z=>e(z.name)+': '+money(z.price)).join('<br>'):money(i.price)}</td><td><button class="btn s" onclick="editItem('${i.id}')">تعديل الصنف</button> <button class="btn g s" onclick="$('#photo-${i.id}').click()">الصورة</button><input id="photo-${i.id}" type="file" accept="image/*" hidden onchange="setPhoto('${i.id}',this.files[0])"> <button class="btn d s" onclick="delItem('${i.id}')">حذف</button></td></tr>`}).join('')||'<tr><td colspan="3" class="mu">لا توجد أصناف حتى الآن</td></tr>'}</table></div>`;
-async function imageData(file){if(!file)return null;if(!file.type.startsWith('image/'))throw Error('اختار ملف صورة');return await new Promise((resolve,reject)=>{let r=new FileReader();r.onerror=reject;r.onload=()=>{let im=new Image();im.onerror=reject;im.onload=()=>{let scale=Math.min(1,480/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*scale)),h=Math.max(1,Math.round(im.height*scale)),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);resolve(c.toDataURL('image/jpeg',.78))};im.src=r.result};r.readAsDataURL(file)})}
-const addItem=A(async()=>{let n=$('#in').value.trim(),p=$('#ip').value===''?0:+$('#ip').value;if(!n)return toast('اكتب اسم الصنف');if(!Number.isFinite(p)||p<0)return toast('اكتب سعرًا صحيحًا');let sizes=[];for(let k=0;k<D.sizes.length;k++){let c=$('#szc'+k),v=$('#szp'+k);if(c?.checked){if(!v||v.value===''||!Number.isFinite(+v.value)||+v.value<0)return toast('اكتب سعر حجم '+D.sizes[k]);sizes.push({name:D.sizes[k],price:+v.value})}}if(!sizes.length&&$('#ip').value==='')return toast('اكتب السعر العادي أو اختار حجمًا واكتب سعره');let photo=null;try{photo=await imageData($('#iphoto').files[0])}catch(x){return toast('تعذر قراءة الصورة')}D.items.push({id:uid(),name:n,price:p,ing:null,q:0,recipe:[],photo,sizes,addons:[]});log('إضافة صنف '+n);save();render()});
+let juiceMaskerPromise=null;
+async function getJuiceMasker(){
+ if(!juiceMaskerPromise){
+  juiceMaskerPromise=(async()=>{
+   const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+   env.useBrowserCache=true;
+   return await pipeline('image-segmentation','BritishWerewolf/U-2-Netp',{progress_callback:p=>{if(p.status==='progress'&&p.file==='onnx/model.onnx'&&p.progress>0)window.__juiceModelProgress=Math.round(p.progress)}})
+  })().catch(err=>{juiceMaskerPromise=null;throw err});
+ }
+ return juiceMaskerPromise
+}
+async function imageData(file){
+ if(!file)return null;
+ if(!file.type.startsWith('image/'))throw Error('اختار ملف صورة');
+ const loadImage=src=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=src});
+ const url=URL.createObjectURL(file);
+ try{
+  const im=await loadImage(url);
+  if(!window.__juiceModelReady)toast('جاري تجهيز أداة إزالة الخلفية لأول مرة… يلزم اتصال بالإنترنت');
+  const masker=await getJuiceMasker();
+  const segmented=await masker(url);
+  const mask=segmented?.[0]?.mask;
+  if(!mask||typeof mask.toCanvas!=='function')throw Error('لم يتم إنشاء قناع الصورة');
+  const mc=mask.toCanvas(),mw=mc.width,mh=mc.height,maskCtx=mc.getContext('2d'),md=maskCtx.getImageData(0,0,mw,mh);
+  const src=document.createElement('canvas'),sw=Math.min(im.naturalWidth,1600),sh=Math.max(1,Math.round(im.naturalHeight*(sw/im.naturalWidth)));
+  src.width=sw;src.height=sh;const sx=src.getContext('2d',{willReadFrequently:true});sx.drawImage(im,0,0,sw,sh);
+  const sd=sx.getImageData(0,0,sw,sh),maskCanvas=document.createElement('canvas');maskCanvas.width=sw;maskCanvas.height=sh;
+  const mx=maskCanvas.getContext('2d',{willReadFrequently:true});mx.drawImage(mc,0,0,sw,sh);
+  const resized=mx.getImageData(0,0,sw,sh),rgba=sd.data;
+  let minX=sw,minY=sh,maxX=-1,maxY=-1;
+  for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){
+   const k=(y*sw+x)*4,a=resized.data[k];
+   rgba[k+3]=Math.round(a);
+   if(a>24){if(x<minX)minX=x;if(y<minY)minY=y;if(x>maxX)maxX=x;if(y>maxY)maxY=y}
+  }
+  if(maxX<minX||maxY<minY)throw Error('لم أستطع تحديد كوب العصير في الصورة');
+  sx.putImageData(sd,0,0);
+  const bw=maxX-minX+1,bh=maxY-minY+1,pad=Math.max(8,Math.round(Math.max(bw,bh)*.07)),cw=bw+pad*2,ch=bh+pad*2;
+  const out=document.createElement('canvas');out.width=480;out.height=480;
+  const scale=Math.min(440/cw,440/ch),dw=bw*scale,dh=bh*scale;
+  out.getContext('2d').drawImage(src,minX,minY,bw,bh,240-dw/2,240-dh/2,dw,dh);
+  window.__juiceModelReady=true;
+  return out.toDataURL('image/png');
+ }finally{URL.revokeObjectURL(url)}
+}
+const addItem=A(async()=>{let n=$('#in').value.trim(),p=$('#ip').value===''?0:+$('#ip').value;if(!n)return toast('اكتب اسم الصنف');if(!Number.isFinite(p)||p<0)return toast('اكتب سعرًا صحيحًا');let sizes=[];for(let k=0;k<D.sizes.length;k++){let c=$('#szc'+k),v=$('#szp'+k);if(c?.checked){if(!v||v.value===''||!Number.isFinite(+v.value)||+v.value<0)return toast('اكتب سعر حجم '+D.sizes[k]);sizes.push({name:D.sizes[k],price:+v.value})}}if(!sizes.length&&$('#ip').value==='')return toast('اكتب السعر العادي أو اختار حجمًا واكتب سعره');let photo=null;try{photo=await imageData($('#iphoto').files[0])}catch(x){console.error(x);return toast('تعذر تجهيز الصورة أو إزالة خلفيتها؛ تأكد من الإنترنت ثم حاول مجددًا')}D.items.push({id:uid(),name:n,price:p,ing:null,q:0,recipe:[],photo,sizes,addons:[]});log('إضافة صنف '+n);save();render()});
 const editItem=A(async id=>{let i=it(id);if(!i)return;let n=await uiPrompt('اسم الصنف',i.name);if(n===null)return;n=n.trim();if(!n)return toast('اسم الصنف لا يمكن أن يكون فارغًا');let p=await uiPrompt('السعر العادي (لو الصنف بدون أحجام)',i.price,'number');if(p===null)return;if(p.trim()===''||!Number.isFinite(+p)||+p<0)return toast('السعر غير صحيح');let old=i.sizes||[],sizes=[];for(const z of D.sizes){let found=old.find(x=>x.name===z),v=await uiPrompt('سعر حجم '+z+'؟ اتركه فارغًا لعدم استخدام الحجم',found?found.price:'','number');if(v===null)return;if(v.trim()!==''){if(!Number.isFinite(+v)||+v<0)return toast('سعر الحجم غير صحيح');sizes.push({name:z,price:+v})}}i.name=n;i.price=+p;i.sizes=sizes;log('تعديل بيانات الصنف '+n);save();render()});
-const setPhoto=A(async(id,file)=>{if(!file)return;let i=it(id);try{i.photo=await imageData(file);log('تعديل صورة الصنف '+i.name);save();render()}catch(x){toast('تعذر قراءة الصورة')}});
+const setPhoto=A(async(id,file)=>{if(!file)return;let i=it(id);try{i.photo=await imageData(file);log('تعديل صورة الصنف '+i.name);save();render()}catch(x){console.error(x);toast('تعذر تجهيز الصورة أو إزالة خلفيتها؛ تأكد من الإنترنت ثم حاول مجددًا')}});
 const delItem=A(async id=>{let i=it(id);if(await uiConfirm('حذف '+i.name+' من قائمة البيع؟ الفواتير القديمة لن تتغير.')){D.items=D.items.filter(x=>x.id!=id);log('حذف صنف '+i.name);render()}});
 const stockRow=g=>'<tr><td>'+e(g.name)+'</td><td class="'+(g.qty<=g.min?'lo':'')+'">'+g.qty+' '+e(g.unit)+' '+(g.qty<=g.min?'⚠️':'')+'</td><td>'+g.min+' '+e(g.unit)+'</td><td>'+money(Number(g.avgCost)||0)+' / '+e(g.unit)+'</td><td><button class="btn s" onclick="addStock(\''+g.id+'\')">تسجيل شراء</button> <button class="btn d s" onclick="wasteStock(\''+g.id+'\')">تسجيل هالك</button> <button class="btn g s" onclick="delIng(\''+g.id+'\')">حذف</button></td></tr>';
 const recipeRow=i=>'<tr><td>'+e(i.name)+'</td><td>'+Object.entries(i.sizeRecipes||{}).map(([sz,rs])=>sz+': '+rs.map(r=>{let g=D.ings.find(z=>z.id==r.ing);return g?e(g.name)+': '+r.q+' '+e(g.unit):''}).filter(Boolean).join('، ')).concat((i.recipe||[]).map(r=>{let g=D.ings.find(z=>z.id==r.ing);return g?e(g.name)+': '+r.q+' '+e(g.unit):''}).filter(Boolean)).join(' | ')+'</td><td><button class="btn s" onclick="editRecipe(\''+i.id+'\')">تعديل المكونات</button></td></tr>';
